@@ -96,8 +96,8 @@ test('the right side has six pages behind its blocks, and everything it showed b
     const talk = await side.locator('#side-page').innerText();
     assert.ok(talk.indexOf('Which colour?') < talk.indexOf('Task new') && talk.indexOf('Task new') < talk.indexOf('Task old'), `the open question first, then the newest: ${talk}`);
     await pick('files'); await side.getByText('All files').waitFor();
-    await side.locator('.wk-every').click(); await page.locator('.fw .fl').waitFor({ timeout: 15000 });
-    await page.keyboard.press('Escape'); await page.evaluate(() => document.querySelector('.fw')?.remove());
+    await side.locator('.wk-every').click(); await side.locator('.fl.fl-inline').waitFor({ timeout: 15000 });
+    assert.equal(await page.locator('.fw:not(.hidden)').count(), 0, 'All files drops inline inside the side panel without opening a popup window');
     await pick('terminal'); await becomes(() => side.locator('#side-page').innerText(), /Runs the tests|npm test/);
     await pick('about');
     await becomes(() => side.locator('#side-page').innerText(), /Lessons learned/);

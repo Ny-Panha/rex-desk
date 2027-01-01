@@ -34,6 +34,8 @@ export const FolderIcon = ({ size = 16 }: { size?: number }) => svg(<path d="M3 
 export const FileIcon = ({ size = 16 }: { size?: number }) => svg(<><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /></>, size);
 export const PanelIcon = () => svg(<><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9.5 4v16" /></>);
 const Chevron = ({ down = false }: { down?: boolean }) => <svg className="fl-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={down ? 'M5 9l7 7 7-7' : 'M9 5l7 7-7 7'} /></svg>;
+const RefreshIcon = () => svg(<><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></>, 14);
+const SearchIcon = () => svg(<><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>, 13);
 const CHECK = svg(<path d="m5 12.5 5 5 9-10.5" />, 14), PLUS = svg(<path d="M12 5v14M5 12h14" />, 14);
 
 const windows = (path: string) => /^[A-Za-z]:|^\\\\/.test(path);
@@ -111,18 +113,101 @@ function Picker({ projects, shown, own, chat }: { projects: Project[]; shown?: P
     event.preventDefault(); const list = [...host.current!.querySelectorAll<HTMLElement>('[role=option]')], at = list.indexOf(document.activeElement as HTMLElement);
     list[(at + (event.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus();
   };
+  const tagOf = (item: Project) => {
+    if (item === own) return <small>{t('this chat')}</small>;
+    if (!item.here) return <small>{item.device || t('not here')}</small>;
+    return null;
+  };
   return (
     <div className="fl-pick" ref={host} onKeyDown={onKey}>
-      <button ref={button} type="button" className="fl-project" aria-haspopup="listbox" aria-expanded={open} title={shown?.path.startsWith('away:') ? shown.name : shown?.path} onClick={() => setOpen(!open)}><FolderIcon /><span>{shown?.name || t('Projects')}</span><Chevron down /></button>
-      {open ? <div className="fw-menu fl-menu" role="listbox" aria-label={t('Projects')}>{projects.map(item => <button key={item.path} type="button" role="option" aria-selected={item === shown} onClick={() => pick(item.path)}><span>{item.name}</span>{item === own ? <small>{t('this chat')}</small> : item.here ? null : <small>{item.device || t('not here')}</small>}</button>)}</div> : null}
+      <button ref={button} type="button" className="fl-project" aria-haspopup="listbox" aria-expanded={open}
+        title={shown?.path.startsWith('away:') ? shown.name : shown?.path} onClick={() => setOpen(!open)}>
+        <FolderIcon /><span>{shown?.name || t('Projects')}</span><Chevron down />
+      </button>
+      {open ? (
+        <div className="fw-menu fl-menu" role="listbox" aria-label={t('Projects')}>
+          {projects.map(item => (
+            <button key={item.path} type="button" role="option" aria-selected={item === shown} onClick={() => pick(item.path)}>
+              <span>{item.name}</span>{tagOf(item)}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 const readFolder = (project: string, rel: string) => ({ queryKey: ['project-folder', project, rel], queryFn: () => api<Folder>(`/files/folder?project=${encodeURIComponent(project)}&path=${encodeURIComponent(rel)}`), refetchInterval: 15000, staleTime: 2000, retry: false });
 
-export function ProjectList({ narrow, alone }: { narrow: boolean; alone: boolean }) {
+function filterVisible(lines: (Row | { note: React.ReactNode })[], query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return { visible: lines, empty: false };
+  const matched = new Set<string>();
+  for (const item of lines) {
+    if ('note' in item) continue;
+    if (item.name.toLowerCase().includes(needle) || item.rel.toLowerCase().includes(needle)) {
+      matched.add(item.rel);
+      const parts = item.rel.split('/');
+      for (let i = 1; i < parts.length; i++) matched.add(parts.slice(0, i).join('/'));
+    }
+  }
+  const visible = lines.filter(item => !('note' in item) && matched.has(item.rel));
+  return { visible, empty: visible.length === 0 };
+}
+
+function FilterBar({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  return (
+    <label className="fl-filter">
+      <SearchIcon />
+      <input type="search" value={value} onChange={event => onChange(event.target.value)} placeholder={t('Filter files…')} aria-label={t('Filter files…')} />
+      {value ? <button type="button" className="fl-clear" aria-label={t('Clear filter')} title={t('Clear filter')} onClick={() => onChange('')}>×</button> : null}
+    </label>
+  );
+}
+
+function RowsBody({ projects, failed, retry, shown, noMatch, visible, refs, open, current, ghost, focused, dragged, note, lift, press, onKey, put }: {
+  projects: Project[] | null; failed: boolean; retry: () => unknown; shown?: Project; noMatch: boolean;
+  visible: (Row | { note: React.ReactNode })[]; refs: Ref[]; open: string[]; current: string;
+  ghost: Row | null; focused: string; dragged: React.MutableRefObject<number>;
+  note: (key: string, depth: number, text: string, again?: () => void) => React.ReactNode;
+  lift: (event: React.PointerEvent, row: Row) => void; press: (row: Row) => void;
+  onKey: (event: React.KeyboardEvent, row: Row) => void; put: (row: Row, only?: boolean) => void;
+}) {
+  if (!projects) return failed ? note('failed', 0, t('Your projects could not be loaded.'), () => void retry()) : note('loading', 0, t('Loading…'));
+  if (!shown) return note('none', 0, t('No project yet. Add one in Settings, Projects.'));
+  if (!shown.here) {
+    const awayTitle = shown.device ? t`This project is on ${shown.device}` : t('This project is not on this computer');
+    return <div className="fl-away"><b>{awayTitle}</b>{t('Open Rex Desk on that computer to see its files.')}</div>;
+  }
+  if (noMatch) return note('empty-filter', 0, t('No matching files.'));
+  return visible.map(row => {
+    if ('note' in row) return row.note;
+    const inside = refs.some(ref => ref.path === row.path), unfoldedNow = row.dir && open.includes(row.rel);
+    const rowClass = `fl-row${same(row.path, current) ? ' on' : ''}${ghost?.rel === row.rel ? ' lifted' : ''}`;
+    const addLabel = inside ? t`Take ${row.name} out of your message` : t`Add ${row.name} to your message`;
+    const addTitle = inside ? t('Take it out of your message') : t('Add to message');
+    return (
+      <div key={row.rel} className={rowClass} role="treeitem" aria-level={row.depth + 1}
+        aria-expanded={row.dir ? unfoldedNow : undefined} aria-selected={same(row.path, current)}
+        data-rel={row.rel} data-dir={row.dir || undefined} tabIndex={row.rel === focused ? 0 : -1}
+        title={row.rel} style={{ '--d': row.depth } as React.CSSProperties}
+        onPointerDown={event => lift(event, row)}
+        onClick={() => { if (Date.now() - dragged.current < 400) return; press(row); }}
+        onKeyDown={event => onKey(event, row)}>
+        {row.dir ? <Chevron /> : <span className="fl-gap" />}
+        {row.dir ? <FolderIcon /> : <FileIcon />}
+        <Name text={row.name} />
+        <button type="button" tabIndex={-1} className={`fl-add${inside ? ' done' : ''}`}
+          aria-pressed={inside} aria-label={addLabel} title={addTitle}
+          onClick={event => { event.stopPropagation(); put(row); }}>{inside ? CHECK : PLUS}</button>
+      </div>
+    );
+  });
+}
+
+export function ProjectList({ narrow, alone, inline = false }: { narrow: boolean; alone: boolean; inline?: boolean }) {
   const { projects, failed, retry, chat, away, own, shown } = useProject(true), refs = useRefsOf(chat), { unfolded, focus, width } = useList();
+  const [filter, setFilter] = useState('');
   const current = useFiles(state => state.tabs[state.active]?.path || ''), rowsBox = useRef<HTMLDivElement>(null), dragged = useRef(0);
   const root = shown?.here ? shown.path : '', open = useMemo(() => unfolded[root] || [], [unfolded, root]);
   const folders = useMemo(() => root ? ['', ...open.filter(rel => rel.split('/').every((_, at, all) => at === all.length - 1 || open.includes(all.slice(0, at + 1).join('/'))))] : [], [root, open]);
@@ -149,7 +234,9 @@ export function ProjectList({ narrow, alone }: { narrow: boolean; alone: boolean
   useEffect(() => { if (ready) rowsBox.current?.querySelector(`[data-rel="${CSS.escape(ready)}"]`)?.scrollIntoView({ block: 'nearest' }); }, [ready]);
 
   const fold = (rel: string) => { const { unfolded: all } = useList.getState(), list = all[root] || []; useList.setState({ focus: rel, unfolded: { ...all, [root]: list.includes(rel) ? list.filter(item => item !== rel) : [...list, rel] } }); };
-  const press = (row: Row) => { useList.setState({ focus: row.rel }); if (row.dir) fold(row.rel); else void openFile(row.path); };
+  const press = (row: Row) => { useList.setState({ focus: row.rel }); if (row.dir) fold(row.rel); else void openFile(row.path, inline ? { docked: true } : {}); };
+  const refreshAll = () => { void retry(); for (const folder of loaded) void folder.refetch(); };
+  const { visible, empty: noMatch } = inline ? filterVisible(lines, filter) : { visible: lines, empty: false };
   const put = (row: Row, only = false) => { if (shown) void toggleRef(shown, row, away, only).catch((error: Error) => useUi.getState().say(error.message, true)); };
   const onKey = (event: React.KeyboardEvent, row: Row) => {
     if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -197,31 +284,28 @@ export function ProjectList({ narrow, alone }: { narrow: boolean; alone: boolean
     grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', stop); grip.addEventListener('pointercancel', stop);
   };
 
+  const showHide = !inline && !narrow;
   return (
-    <aside className="fl" data-feature="project-files" aria-label={t('Project files')}>
+    <aside className={`fl${inline ? ' fl-inline' : ''}`} data-feature="project-files" aria-label={t('Project files')}>
       <div className="fl-top">
         <Picker projects={projects || []} shown={shown} own={own} chat={chat} />
-        {narrow ? null : <button type="button" className="fw-ic fl-hide" title={t('Hide the list')} aria-label={t('Hide the list')} onClick={() => setList({ open: false })}><PanelIcon /></button>}
+        {inline ? <button type="button" className="fw-ic fl-refresh" title={t('Refresh')} aria-label={t('Refresh')} onClick={refreshAll}><RefreshIcon /></button> : null}
+        {showHide ? <button type="button" className="fw-ic fl-hide" title={t('Hide the list')} aria-label={t('Hide the list')} onClick={() => setList({ open: false })}><PanelIcon /></button> : null}
       </div>
+      {inline && shown?.here ? <FilterBar value={filter} onChange={setFilter} /> : null}
       <div className="fl-rows" ref={rowsBox} role="tree" aria-label={shown?.name || t('Project files')}>
-        {!projects ? failed ? note('failed', 0, t('Your projects could not be loaded.'), () => void retry()) : note('loading', 0, t('Loading…'))
-          : !shown ? note('none', 0, t('No project yet. Add one in Settings, Projects.'))
-            : !shown.here ? <div className="fl-away"><b>{shown.device ? t`This project is on ${shown.device}` : t('This project is not on this computer')}</b>{t('Open Rex Desk on that computer to see its files.')}</div>
-              : lines.map(row => {
-                if ('note' in row) return row.note;
-                const inside = refs.some(ref => ref.path === row.path), unfoldedNow = row.dir && open.includes(row.rel);
-                return (
-                  <div key={row.rel} className={`fl-row${same(row.path, current) ? ' on' : ''}${ghost?.rel === row.rel ? ' lifted' : ''}`} role="treeitem" aria-level={row.depth + 1} aria-expanded={row.dir ? unfoldedNow : undefined} aria-selected={same(row.path, current)}
-                    data-rel={row.rel} data-dir={row.dir || undefined} tabIndex={row.rel === focused ? 0 : -1} title={row.rel} style={{ '--d': row.depth } as React.CSSProperties}
-                    onPointerDown={event => lift(event, row)} onClick={() => { if (Date.now() - dragged.current < 400) return; press(row); }} onKeyDown={event => onKey(event, row)}>
-                    {row.dir ? <Chevron /> : <span className="fl-gap" />}{row.dir ? <FolderIcon /> : <FileIcon />}<Name text={row.name} />
-                    <button type="button" tabIndex={-1} className={`fl-add${inside ? ' done' : ''}`} aria-pressed={inside} aria-label={inside ? t`Take ${row.name} out of your message` : t`Add ${row.name} to your message`} title={inside ? t('Take it out of your message') : t('Add to message')} onClick={event => { event.stopPropagation(); put(row); }}>{inside ? CHECK : PLUS}</button>
-                  </div>
-                );
-              })}
+        <RowsBody projects={projects} failed={failed} retry={retry} shown={shown} noMatch={noMatch} visible={visible}
+          refs={refs} open={open} current={current} ghost={ghost} focused={focused} dragged={dragged}
+          note={note} lift={lift} press={press} onKey={onKey} put={put} />
       </div>
-      {narrow ? null : <div className="fl-grip" role="separator" aria-orientation="vertical" aria-label={t('Width of the list')} aria-valuenow={Math.round(width)} aria-valuemin={MIN} aria-valuemax={MAX} tabIndex={0} onPointerDown={widen}
-        onKeyDown={event => { const step = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0; if (step) { event.preventDefault(); setList({ width: Math.min(MAX, Math.max(MIN, width + step)) }); } }} />}
+      {narrow || inline ? null : (
+        <div className="fl-grip" role="separator" aria-orientation="vertical" aria-label={t('Width of the list')}
+          aria-valuenow={Math.round(width)} aria-valuemin={MIN} aria-valuemax={MAX} tabIndex={0} onPointerDown={widen}
+          onKeyDown={event => {
+            const step = event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
+            if (step) { event.preventDefault(); setList({ width: Math.min(MAX, Math.max(MIN, width + step)) }); }
+          }} />
+      )}
       {/* On the page itself: the window clips what is in it, and the chip is dragged out of it. */}
       {ghost ? createPortal(<span ref={ghostBox} className="attach fl-ghost" aria-hidden="true">{ghost.dir ? <FolderIcon size={14} /> : <FileIcon size={14} />}<span className="nm">{ghost.name}</span></span>, document.body) : null}
     </aside>

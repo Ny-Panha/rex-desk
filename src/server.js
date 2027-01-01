@@ -45,6 +45,8 @@ import { connectAll, mendConnections } from './outside-connection.js';
 import { keepVersions } from './versions.js';
 import { CLI_PROVIDERS } from './cli-updates.js';
 import { kindOf, mimeOf } from './files.js';
+import { readDocx, saveDocx } from './docx-edit.js';
+import { bundleHtmlPreview } from './html-preview.js';
 import { NEURAL_VOICES } from './voice-out.js';
 import { Speaker } from './tts.js';
 import { readyLines } from '../public/voice-phrases.js';
@@ -1696,10 +1698,27 @@ export async function createApp({ dataDirectory, port = defaultPort(), runnerFac
         if (!existsSync(file) || statSync(file).isDirectory()) return json(response, 404, { error: 'No such file.' });
         // HTML runs in a sandbox with no origin; SVG can carry script, so it gets the strict one; everything else may sit in a frame.
         const ext = path.extname(file).toLowerCase(), textual = !['image', 'video', 'audio', 'pdf'].includes(kind);
+        if (kind === 'html' && !url.searchParams.has('download')) {
+          const bundled = bundleHtmlPreview(file, target => desk.files.check(target));
+          if (bundled !== null) {
+            const out = Buffer.from(bundled, 'utf8');
+            response.writeHead(200, {
+              'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+              'Content-Security-Policy': PAGE_POLICY, 'X-Content-Type-Options': 'nosniff', 'Content-Length': out.length,
+            });
+            response.end(out); return;
+          }
+        }
         return serveFile(request, response, file, { sandbox: kind === 'html' ? 'scripts' : ext === '.svg' ? true : false, frame: !['html'].includes(kind) && ext !== '.svg', download: url.searchParams.has('download'), type: kind === 'html' ? '' : textual ? 'text/plain; charset=utf-8' : mimeOf(file) || '', cache: rawCache(url, file) });
       }
       if (url.pathname === '/api/files/sheet' && request.method === 'GET') return json(response, 200, await desk.files.sheet(url.searchParams.get('path') || ''));
       if (url.pathname === '/api/files/doc' && request.method === 'GET') { const html = await desk.files.doc(url.searchParams.get('path') || ''); response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:;" }); response.end(html); return; }
+      if (url.pathname === '/api/files/doc-blocks' && request.method === 'GET') return json(response, 200, await readDocx(desk.files.check(url.searchParams.get('path') || '')));
+      if (url.pathname === '/api/files/doc-save' && request.method === 'POST') {
+        const input = await body(request);
+        try { return json(response, 200, await saveDocx(desk.files.check(input.path || ''), input)); }
+        catch (error) { return json(response, error.status || 400, { error: error.message, conflict: error.status === 409 }); }
+      }
       if (url.pathname === '/api/files/save' && request.method === 'POST') { const input = await body(request); try { return json(response, 200, desk.files.save(input.path, input)); } catch (error) { return json(response, error.status || 400, { error: error.message, conflict: error.status === 409 }); } }
       if (url.pathname === '/api/files/format' && request.method === 'POST') { const input = await body(request); return json(response, 200, await desk.files.format(input.path, input.text)); }
       // Download in the desktop app: the file's bytes go into Downloads, and Show in folder points at it there (src/downloads.js).

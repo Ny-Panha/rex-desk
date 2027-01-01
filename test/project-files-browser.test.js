@@ -84,7 +84,7 @@ test('same names, another project, a file that is gone, keys, a small window and
   const { app, shop, sent, base, close } = await desk('project-files-more'), browser = await chromium.launch();
   try {
     const { page, errors, shot } = await open(browser, base);
-    await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Attach from the project' }).click();
+    await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Project files' }).click();
     await row(page, 'src').click(); await row(page, 'src/editor').click(); await row(page, 'src/sync').click();
     for (const rel of ['src/editor/index.js', 'src/sync/index.js']) { await row(page, rel).hover(); await row(page, rel).locator('.fl-add').click(); }
     assert.deepEqual(await page.locator('.ref-tag').allTextContents(), ['src/editor', 'src/sync']);
@@ -111,7 +111,7 @@ test('same names, another project, a file that is gone, keys, a small window and
     await page.keyboard.press('Enter'); await page.locator('.fw-tab.on').waitFor(); await page.keyboard.press('+'); assert.equal(await chips(page).count(), 3);
 
     const edge = await page.locator('.fw-rs-e').boundingBox(); await page.mouse.move(edge.x + 1, edge.y + 100); await page.mouse.down(); await page.mouse.move(edge.x - 700, edge.y + 100, { steps: 6 }); await page.mouse.up();
-    await page.locator('.fw.narrow').waitFor(); assert.equal(await page.locator('.fw-wins .fw-ic').count(), 5); assert.ok(await page.locator('.fw-wins .fw-ic').last().isVisible());
+    await page.locator('.fw.narrow').waitFor(); assert.equal(await page.locator('.fw-wins .fw-ic').count(), 3); assert.ok(await page.locator('.fw-wins .fw-ic').last().isVisible());
     if (!await page.locator('.fl').count()) await page.locator('.fl-toggle').click(); await shot('narrow');
     await row(page, 'README.md').click(); await page.locator('.fl').waitFor({ state: 'detached' }); await shot('narrow-file');
     assert.ok(await page.locator('.fw-tab.on').evaluate(tab => { const box = tab.getBoundingClientRect(), bar = tab.parentElement.getBoundingClientRect(); return box.left >= bar.left - 1 && box.left + 60 < bar.right; }), 'the open tab is in sight');
@@ -139,7 +139,7 @@ test('for an agent on another computer a file goes along as a copy and a folder 
   try {
     app.store.put('room', 'team', { id: 'team', name: 'Notes team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
     const { page, errors } = await open(browser, base);
-    await page.goto(`${base}/#/room/team`); await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Attach from the project' }).click();
+    await page.goto(`${base}/#/room/team`); await page.locator('[data-action=plus]').click(); await page.locator('#menu button', { hasText: 'Project files' }).click();
     await drag(page, 'src', middle(page)); await chips(page).first().waitFor(); assert.equal(await chips(page).count(), 1);
 
     await page.route('**/api/state*', async route => {
@@ -159,7 +159,7 @@ test('for an agent on another computer a file goes along as a copy and a folder 
 
 test('a folder outside the projects goes in as its path: in the chat, a room and the small chat window, not on a phone or another computer', { skip: needsPage }, async () => {
   const { app, sent, base, close } = await desk('attach-folder'), browser = await chromium.launch(), PICKED = 'D:\\Trips\\Angkor photos';
-  const plus = page => page.locator('[data-action=plus]').click(), entry = page => page.locator('#menu button', { hasText: 'Attach a folder' });
+  const plus = page => page.locator('[data-action=plus]').click(), entry = page => page.locator('#menu button', { hasText: 'Folder' });
   try {
     app.store.put('room', 'team', { id: 'team', name: 'Notes team', members: ['notes'], createdAt: new Date().toISOString(), seq: 1 });
     const { page, errors, shot } = await open(browser, base); let picked = PICKED, asked = 0;
@@ -180,10 +180,10 @@ test('a folder outside the projects goes in as its path: in the chat, a room and
 
     await page.route('**/api/state*', async route => { const headers = { ...route.request().headers() }; delete headers['if-none-match']; const response = await route.fetch({ headers }); await route.fulfill({ response, json: { ...await response.json(), elsewhere: true } }); });
     await page.goto(`${base}/#/run/agent-chat`); await page.reload(); await page.locator('#composer .box2').waitFor(); await plus(page);
-    await page.locator('#menu button', { hasText: 'Attach from the project' }).waitFor(); assert.equal(await entry(page).count(), 0, 'not in a window of another computer');
+    await page.locator('#menu button', { hasText: 'Project files' }).waitFor(); assert.equal(await entry(page).count(), 0, 'not in a window of another computer');
 
     const small = await open(browser, base, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await small.page.locator('[data-action=plus]').tap(); await small.page.locator('#menu button', { hasText: 'Attach from the project' }).waitFor(); assert.equal(await entry(small.page).count(), 0, 'not on a phone');
+    await small.page.locator('[data-action=plus]').tap(); await small.page.locator('#menu button', { hasText: 'Project files' }).waitFor(); assert.equal(await entry(small.page).count(), 0, 'not on a phone');
   } finally { await browser.close(); await close(app); }
 });
 

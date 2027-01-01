@@ -268,7 +268,7 @@ ${t('The agent starts fresh and keeps a summary. Messages stay on screen.')}`, t
           {live || writes || loading || waiting.length || pending.length ? null : run.main ? <HabitOffer /> : agent ? <AgentHabit agent={agent} events={events} /> : null}
           <SplitCard run={run} />
           {writes ? <LiveReply reply={reply} name={typingName} /> : null}
-          {works ? <LiveLine key={`line ${line}`} runId={run.id} steps={tail?.steps || NO_STEPS} act={activity} says={run.state === 'starting' ? t('Preparing…') : ''} since={turnBegan} onTerm={rowTerm} onSteps={rowSteps} />
+          {works ? <LiveLine key={`line ${line}`} runId={run.id} steps={tail?.steps || NO_STEPS} act={activity} says={run.state === 'starting' ? t('Preparing…') : ''} since={turnBegan} plan={(run as { workNotes?: { plan?: { at?: number; changedAt?: string; steps?: { text?: string }[] } } }).workNotes?.plan} onTerm={rowTerm} onSteps={rowSteps} />
             : !writes && !live && !loading && rests ? <RestLine words={rests} /> : null}
         </div>
       </Stage>

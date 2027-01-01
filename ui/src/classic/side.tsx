@@ -12,7 +12,7 @@ import { queryClient } from '../lib/query';
 import { useUi } from '../lib/ui-store';
 import { Picker } from '../components/picker';
 import { openFile } from '../components/chat/viewer';
-import { FolderIcon } from '../components/files/list';
+import { FolderIcon, ProjectList } from '../components/files/list';
 import { pinClick } from '../components/chat/pins';
 import { WorktreeSide, chatWorktrees } from '../features/pages/worktrees';
 import { Av, RexCore, avatarHtml } from './av';
@@ -20,7 +20,6 @@ import { esc } from '../../../public/html.js';
 import { agentTone, guardStopped, stateLabel, stateTone } from './rail';
 import { useClassicOpen } from './open';
 import type { BoardSnap } from '../side/types';
-import { showList } from '../components/files/window';
 
 // Pages of the right side of an agent's chat: what agents write to each other (Messages), Files and About. The board and the
 // frame around them are in ui/src/side, Activity is side-activity.tsx. What the classic page kept in its ui object lives here.
@@ -174,10 +173,20 @@ export const modelOf = (snap: any, agent: any) => { const ai = aiKey(agent.provi
 
 export function FilesTab({ snap, run, agent }: { snap: any; run: any; agent: any }) {
   const trees = chatWorktrees(snap, { runId: run.id, agentId: agent.id });
+  const [allOpen, setAllOpen] = useState(false);
+  const showEmpty = !trees.length && !allOpen;
   return (
-    <div className="side-body wk-files">
-      {trees.length ? <WorktreeSide list={trees} /> : <p className="wk-none">{t`No own copy of the project yet. When ${agent.name} makes one, its changes show here.`}</p>}
-      <button type="button" className="wk-every" onClick={showList}><FolderIcon size={18} /><span><b>{t('All files')}</b><small>{t('Opens the Files window')}</small></span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
+    <div className={`side-body wk-files${allOpen ? ' all-open' : ''}`}>
+      {trees.length ? <WorktreeSide list={trees} /> : null}
+      {showEmpty ? <p className="wk-none">{t`No own copy of the project yet. When ${agent.name} makes one, its changes show here.`}</p> : null}
+      <button type="button" className={`wk-every${allOpen ? ' open' : ''}`} aria-expanded={allOpen} onClick={() => setAllOpen(was => !was)}>
+        <FolderIcon size={18} />
+        <span><b>{t('All files')}</b><small>{t('Browse project files here')}</small></span>
+        <svg className="wk-every-chev" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 3.5 10.5 8 6 12.5" />
+        </svg>
+      </button>
+      {allOpen ? <div className="wk-all-box"><ProjectList narrow={false} alone={false} inline /></div> : null}
     </div>
   );
 }

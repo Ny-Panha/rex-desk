@@ -58,7 +58,7 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await waitBox('Ctrl+[');
 
     // A letter typed while the focus is elsewhere lands in the message box.
-    await page.locator('#rail .place').first().focus();
+    await page.locator('.win-nav .place').first().focus();
     await page.keyboard.type('hi');
     await waitBox('typing outside a box');
     assert.equal(await page.locator('#composer textarea').inputValue(), 'hi');
@@ -92,8 +92,15 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await page.locator('#rail .item').first().focus();
     // Up and Down walk the chat list with a visible focus ring.
     await page.keyboard.press('ArrowDown');
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#rail .item, #rail .place')].indexOf(document.activeElement)), 1, 'Down moves to the next row');
-    const ring = await page.evaluate(() => { const style = getComputedStyle(document.activeElement); return style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0; });
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#rail :is(.item, .place, .seat, .plate)')].indexOf(document.activeElement)), 1, 'Down moves to the next row');
+    const ring = await page.evaluate(() => {
+      const el = document.activeElement, style = getComputedStyle(el);
+      if (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) return true;
+      const halo = el.querySelector('.avwrap');
+      if (!halo) return false;
+      const before = getComputedStyle(halo, '::before');
+      return before.borderStyle !== 'none' && parseFloat(before.borderWidth) > 0;
+    });
     assert.ok(ring, 'the focused row shows a focus ring');
     const focused = await page.evaluate(() => { window.__spot = document.activeElement; return true; });
     assert.ok(focused);
@@ -126,12 +133,12 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await page.waitForFunction(was => location.hash === was, before);
 
     // Ctrl+Alt+Space puts the cursor in the message box from anywhere: the list, or the Tasks page.
-    await page.locator('#rail .place').first().focus();
+    await page.locator('.win-nav .place').first().focus();
     await page.keyboard.press('Control+Alt+Space');
     await waitBox('Ctrl+Alt+Space in the list');
     await page.evaluate(() => { location.hash = '#/tasks'; });
     await page.waitForFunction(() => location.hash.startsWith('#/tasks'));
-    await page.locator('#rail .place').first().focus();
+    await page.locator('.win-nav .place').first().focus();
     await page.keyboard.press('Control+Alt+Space');
     await waitBox('Ctrl+Alt+Space on Tasks');
 
@@ -154,9 +161,9 @@ test('the keyboard alone switches chats, types into the message box, walks lists
     await mac.addInitScript(() => Object.defineProperty(Navigator.prototype, 'platform', { get: () => 'MacIntel' }));
     const macPage = await mac.newPage();
     await macPage.goto(`${app.address}/#/chat`);
-    await macPage.locator('#rail .place').first().waitFor({ timeout: 30_000 });
+    await macPage.locator('.win-nav .place').first().waitFor({ timeout: 30_000 });
     await macPage.locator('#composer textarea').first().waitFor({ timeout: 30_000 });
-    await macPage.locator('#rail .place').first().focus();
+    await macPage.locator('.win-nav .place').first().focus();
     await macPage.keyboard.press('Meta+Shift+Space');
     for (let i = 0; i < 50 && !(await macPage.evaluate(() => document.activeElement?.matches('#composer textarea'))); i++) await macPage.waitForTimeout(100);
     assert.ok(await macPage.evaluate(() => document.activeElement?.matches('#composer textarea')), 'Cmd+Shift+Space puts the cursor in the box on a Mac');
@@ -265,7 +272,7 @@ test('Ctrl+Alt+Space puts the cursor in the box of a chat that is open in its ow
     await popup.locator('button:visible').first().focus();
     assert.equal(await inPopupBox(), false);
     if (go) { await page.evaluate(hash => { location.hash = hash; }, go); await page.waitForFunction(hash => location.hash.startsWith(hash), go); }
-    await page.locator('#rail .place').first().focus();
+    await page.locator('.win-nav .place').first().focus();
     await page.keyboard.press('Control+Alt+Space');
     await waitPopupBox(what);
     if (go) assert.ok((await page.evaluate(() => location.hash)).startsWith(go), 'the main window stays where it was');

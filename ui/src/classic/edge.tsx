@@ -7,11 +7,12 @@ import { t } from '../lib/i18n';
 type Edge = { key: string; pick: string; panel: string; min: number; max: number; /** Which way makes the panel wider. */ way: 1 | -1 };
 const LIST: Edge = { key: 'rex-list-width', pick: '--left-pick', panel: 'rail', min: 282, max: 420, way: 1 };
 const SIDE: Edge = { key: 'rex-side-width', pick: '--side-pick', panel: 'side', min: 312, max: 900, way: -1 };
+const FILES: Edge = { key: 'rex-files-width', pick: '--files-pick', panel: 'stage-files', min: 280, max: 960, way: -1 };
 const CHAT = 400, root = document.documentElement;
 const saved = ({ key }: Edge) => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } };
 const keep = ({ key }: Edge, width: number) => { try { if (width) localStorage.setItem(key, String(width)); else localStorage.removeItem(key); } catch { /* private window */ } };
 const show = ({ pick }: Edge, width: number) => { if (width) root.style.setProperty(pick, `${width}px`); else root.style.removeProperty(pick); };
-for (const edge of [LIST, SIDE]) show(edge, saved(edge));
+for (const edge of [LIST, SIDE, FILES]) show(edge, saved(edge));
 
 function measure({ panel, min, max }: Edge) {
   const box = document.getElementById(panel), chat = document.querySelector<HTMLElement>('.stage-main') || document.getElementById('stage');
@@ -56,3 +57,4 @@ function Handle({ edge, name }: { edge: Edge; name: string }) {
 
 export const ListEdge = () => <Handle edge={LIST} name={t('Width of the list')} />;
 export const SideEdge = () => <Handle edge={SIDE} name={t('Width of the side panel')} />;
+export const FilesEdge = () => <Handle edge={FILES} name={t('Width of the files pane')} />;

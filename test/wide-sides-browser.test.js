@@ -102,8 +102,10 @@ test('each side stops at its smallest and its largest width, also when the hand 
 // Words of one row that stand over each other or outside of the row. Runs in the page.
 function overlaps(rows) {
   return rows.flatMap(row => {
-    const words = [...document.querySelectorAll(`#rail ${row} > button`)].map(one => [...one.querySelectorAll('span')].at(-1) || one).filter(one => one.getClientRects().length);
-    const { right } = document.querySelector(`#rail ${row}`).getBoundingClientRect(), box = one => one.getBoundingClientRect();
+    const words = [...document.querySelectorAll(`.win-nav ${row} > button`)]
+      .map(one => [...one.querySelectorAll('span')].at(-1) || one)
+      .filter(one => one.getClientRects().length && one.getBoundingClientRect().width > 2);
+    const { right } = document.querySelector(`.win-nav ${row}`).getBoundingClientRect(), box = one => one.getBoundingClientRect();
     return words.filter((one, at) => box(one).right > right || (at && box(one).left < box(words[at - 1]).right)).map(one => one.textContent);
   });
 }

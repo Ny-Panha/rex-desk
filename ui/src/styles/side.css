@@ -43,9 +43,14 @@
 .wk-files .wt-side .prow { padding: 8px 0 0; }
 .wk-every { flex: none; display: grid; grid-template-columns: 18px minmax(0, 1fr) 14px; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 56px; margin: 8px -16px 0; padding: 8px 16px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--ink); font: 400 14px/1.35 var(--sans); text-align: left; cursor: pointer; }
 .wk-every:hover { background: var(--lift); }
+.wk-every.open { border-bottom: 1px solid var(--hair); margin-top: 0; }
 .wk-every > svg { color: var(--muted); }
+.wk-every-chev { transition: transform .16s ease; }
+.wk-every.open .wk-every-chev { transform: rotate(90deg); }
 .wk-every b { display: block; font-weight: 560; }
 .wk-every small { color: var(--muted); font-size: 13px; }
+.side.info.wk .side-body.wk-files.all-open { padding-top: 8px; padding-bottom: 0; overflow: hidden; }
+.wk-all-box { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 -16px; }
 
 /* About: folded lists, one line each. */
 .wk .wk-fold { flex: none; border-top: 1px solid var(--hair); }
@@ -66,6 +71,10 @@
   /* A sheet over the chat: the looks (themes.css) put every panel back into the page, and see-through glass would show the chat behind. */
   html:not(.detached) .stage > .side.on { position: fixed; background: var(--solid, var(--bg)); }
 }
+@media (min-width: 901px) and (max-width: 980px) {
+  html.docked-files.rail-off:not(.detached, .embed) .stage > .side.on { position: relative; --side-w: 250px; width: 250px; background: var(--panel); }
+}
 @media (max-width: 760px) { .side.info.wk .wk-bar { padding-top: calc(8px + var(--sat, 0px)); } .wk-bar .side-x { width: 44px; height: 44px; } .wk-facts { min-height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .wk-face.on::before { animation: none; } .wk-fold > summary::before { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .wk-face.on::before { animation: none; } .wk-fold > summary::before, .wk-every-chev { transition: none; } }
 html[data-calm=on] .wk-face.on::before { animation: none; }
+html[data-calm=on] .wk-every-chev { transition: none; }

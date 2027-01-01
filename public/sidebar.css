@@ -1,7 +1,7 @@
 /* The left sidebar on a computer: places, tabs, teams at glass desks, meetings, tools (ui/src/classic/rail*.tsx, desks.tsx, meetings.tsx).
    All colours come from the look's own tokens. Glass is drawn, never a backdrop-filter, and only transform and opacity ever move. */
 /* The glass of both sides: the right one (ui/src/styles/side-board.css) is made of the same. A look that wants another glass says it here, once. */
-:is(.rail,.desk-tag,.side.wk,.b-pop){
+:is(.rail,.desk-tag,.side.wk,.b-pop,.win-bar){
   --sheet:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.035));--sheet-edge:inset 0 1px 0 rgba(255,255,255,.17),inset 0 0 0 1px rgba(255,255,255,.06),0 10px 22px -16px #000;
   --drop:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,.09));--drop-edge:inset 0 1px 0 rgba(255,255,255,.36),inset 0 0 0 1px rgba(255,255,255,.07),0 4px 12px -4px rgba(0,0,0,.6);
   --well:rgba(3,5,10,.34);--well-edge:inset 0 1px 4px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.045);
@@ -12,7 +12,7 @@
   --pane-shine:linear-gradient(103deg,rgba(255,255,255,.062) 0,rgba(255,255,255,.02) 27%,transparent 27.4%),linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.012) 70px,transparent 120px);
   --pane-low:var(--pane-edge),0 15px 18px -15px var(--under),0 4px 8px -5px var(--under);
   --spring:cubic-bezier(.3,1.4,.45,1);--soft:cubic-bezier(.22,1,.36,1)}
-html[data-theme=light] :is(.rail,.desk-tag,.side.wk,.b-pop){
+html[data-theme=light] :is(.rail,.desk-tag,.side.wk,.b-pop,.win-bar){
   --pane-body:linear-gradient(180deg,color-mix(in srgb,var(--solid) 45%,#fff) 0,color-mix(in srgb,var(--solid) 72%,#fff) 90px,color-mix(in srgb,var(--ink) 3.5%,var(--solid)) 230px);--pane-shine:linear-gradient(103deg,rgba(255,255,255,.5) 0,rgba(255,255,255,.16) 27%,transparent 27.4%);
   --sheet:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.55));--sheet-edge:inset 0 1px 0 #fff,inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent),0 8px 18px -14px color-mix(in srgb,var(--ink) 60%,transparent);
   --drop:linear-gradient(180deg,#fff,color-mix(in srgb,var(--solid) 70%,#fff));--drop-edge:inset 0 1px 0 #fff,inset 0 0 0 1px color-mix(in srgb,var(--ink) 8%,transparent),0 4px 10px -4px color-mix(in srgb,var(--ink) 40%,transparent);
@@ -21,8 +21,8 @@ html[data-theme=light] :is(.rail,.desk-tag,.side.wk,.b-pop){
   --pane-glare:linear-gradient(103deg,rgba(255,255,255,.55) 0,rgba(255,255,255,.2) 34%,transparent 35%);--pane-edge:inset 0 1px 0 #fff,inset 0 0 0 1px color-mix(in srgb,var(--ink) 11%,transparent);
   --under:color-mix(in srgb,var(--ink) 26%,transparent);--name:color-mix(in srgb,var(--ink) 80%,var(--solid));--ask:color-mix(in srgb,var(--warn) 62%,var(--ink));--busy:color-mix(in srgb,var(--accent) 78%,var(--ink))}
 /* Their orange is so bright that it needs more ink on a light desk. */
-html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.desk-tag,.side.wk,.b-pop){--ask:color-mix(in srgb,var(--warn) 38%,var(--ink))}
-.rail .rail-glass{background:var(--sheet);box-shadow:var(--sheet-edge)}
+html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.desk-tag,.side.wk,.b-pop,.win-bar){--ask:color-mix(in srgb,var(--warn) 38%,var(--ink))}
+.rail .rail-glass,.win-nav.rail-glass{background:var(--sheet);box-shadow:var(--sheet-edge)}
 .rail .rail-desk{flex:none;min-width:0}.rail .rail-top{padding:0 8px}.rail .rail-end{padding:4px 8px 6px}
 .rail .tint{fill:currentColor;stroke:none;opacity:.2}
 .rail .rail-desk :is(button,[role=menuitem]):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -30,6 +30,7 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.d
 
 /* 1. The four places. */
 .rail .places{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:6px;border-radius:14px}
+.rail .places .drop{display:none}
 .rail .place{position:relative;display:grid;justify-items:center;gap:4px;min-width:0;padding:10px 0 8px;border:0;border-radius:14px;background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:550;line-height:1.2;cursor:pointer;transition:color .15s}
 .rail .place>*{position:relative}.rail .place svg{display:block;width:20px;height:20px}.rail .place span{max-width:100%;padding-bottom:3px;margin-bottom:-3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail .place::before{content:"";position:absolute;inset:4px;border-radius:10px;background:var(--drop);box-shadow:var(--drop-edge);opacity:0;transform:scale(.9);transition:opacity .18s,transform .3s var(--spring)}
@@ -39,7 +40,7 @@ html[data-theme=light]:is([data-skin=cyberpunk],[data-skin=crayon]) :is(.rail,.d
 .rail .place.ask{color:var(--ask)}.rail .place.ask b{background:var(--warn);color:var(--on-warn,#1d1300)}
 
 /* 2. Agents or Meetings, the filter and the +. */
-.rail .rail-bar{display:flex;align-items:center;gap:6px;margin-top:10px}
+.rail .rail-bar{display:flex;align-items:center;gap:6px;margin-top:8px}
 .rail .rail-tabs{position:relative;flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;height:36px;border-radius:12px;background:var(--well);box-shadow:var(--well-edge)}
 .rail .rail-tabs .drop{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:10px;background:var(--drop);box-shadow:var(--drop-edge);pointer-events:none}
 .rail .rail-tabs[data-on=rooms] .drop{transform:translateX(100%)}
@@ -179,12 +180,92 @@ html[data-theme=light] .desk-tag{background:color-mix(in srgb,var(--solid) 40%,#
 .rail .rail-end~.rail-foot{border-top:0;padding-top:2px}
 
 @media (prefers-reduced-motion:reduce){
-  .rail .face,.rail .ghost,.rail .lamp,.rail .place::before,.rail .tool .ico,.rail .rail-tools .drop,.rail .past-fold svg{transition:none}
-  .rail .seat .hand,.rail .echo::before,.rail .chair.talk::before,.rail .saying i,#rail-pane,.rail .rail-menu,.desk-tag{animation:none!important}
+  .rail .face,.rail .ghost,.rail .lamp,.rail .place::before,.rail .tool .ico,.rail .rail-tools .drop,.rail .past-fold svg,.win-nav .place svg,.win-nav .places .drop,.win-nav .tool .ico,.win-nav .rail-tools .drop{transition:none}
+  .rail .seat .hand,.rail .mini-tile .hand,.rail .echo::before,.rail .chair.talk::before,.rail .saying i,#rail-pane,.rail .rail-menu,.desk-tag{animation:none!important}
 }
+/* 5b. Collapsed desktop icon rail (68px strip when html.rail-off is active: ui/src/classic/mini-rail.tsx). */
+@media (min-width:761px){
+  html.rail-off:not(.embed,.detached) .rail>.rail-scroll{display:none}
+  html.rail-off:not(.embed,.detached) .rail .rail-foot{padding:8px 0;display:flex;justify-content:center}
+  html.rail-off:not(.embed,.detached) .rail .pf-row{justify-content:center;gap:0}
+  html.rail-off:not(.embed,.detached) .rail .pf-trigger{flex:none;width:42px;height:42px;padding:0;justify-content:center;border-radius:50%;position:relative}
+  html.rail-off:not(.embed,.detached) .rail .pf-trigger .pf-new{position:absolute;top:4px;right:4px}
+  html.rail-off:not(.embed,.detached) .rail .pf-meta,html.rail-off:not(.embed,.detached) .rail .pf-rowver{display:none}
+}
+.pf-menu.pf-mini-pop{position:fixed;left:86px;right:auto;bottom:14px;width:256px;z-index:60;background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+.rail .rail-mini{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center}
+.rail .mini-top{flex:none;width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 0 8px;border-bottom:1px solid color-mix(in srgb,var(--line) 85%,transparent)}
+.rail .mini-tabs{display:grid;grid-template-rows:1fr 1fr;gap:2px;width:44px;padding:3px;border-radius:12px;background:var(--well);box-shadow:var(--well-edge)}
+.rail .mini-tab{position:relative;display:grid;place-items:center;width:38px;height:32px;padding:0;border:0;border-radius:9px;background:none;color:var(--muted);cursor:pointer;transition:color .15s,background .15s}
+.rail .mini-tab:hover{color:var(--ink)}
+.rail .mini-tab.on{background:var(--drop);box-shadow:var(--drop-edge);color:var(--ink)}
+.rail .mini-tab svg{width:16px;height:16px}
+.rail .mini-tab .pic{position:relative;display:grid}
+.rail .mini-tab .news{position:absolute;top:-3px;right:-4px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--solid)}
+.rail .mini-tab .news.ask{background:var(--warn)}
+.rail .mini-scroll{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.rail .mini-scroll::-webkit-scrollbar{display:none}
+.rail .mini-group{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+.rail .mini-sep{display:block;width:24px;height:1px;margin:2px 0;background:color-mix(in srgb,var(--line) 90%,transparent)}
+.rail .mini-tile{position:relative;flex:none;width:44px;height:44px;min-height:44px;padding:0;margin:0;border:0;border-radius:12px;display:grid;place-items:center;background:none;color:var(--ink);cursor:pointer}
+.rail .mini-tile::before{content:"";position:absolute;left:-10px;top:50%;width:3px;height:0;border-radius:0 3px 3px 0;background:var(--accent);transform:translateY(-50%);opacity:0;transition:height .2s var(--soft),opacity .2s}
+.rail .mini-tile.active::before{height:22px;opacity:1}
+.rail .mini-tile .av{width:34px;height:34px;margin:0;font-size:12px}
+.rail .mini-tile .av img{width:100%;height:100%}
+.rail .mini-tile .sdot{right:-1px;bottom:-1px;z-index:2;border-color:var(--solid)}
+.rail .mini-tile .hand{position:absolute;top:-3px;right:-3px;z-index:4;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--on-warn,#241700);box-shadow:0 0 0 2px var(--solid);transform-origin:50% 90%;animation:hand-up 2.6s ease-in-out infinite}
+.rail .mini-tile .hand svg{width:11px;height:11px}
+.rail .mini-tile .new{position:absolute;top:-3px;right:-3px;z-index:4;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 0 2px var(--solid)}
+.rail .mini-tile .hand+.new{right:auto;left:-3px}
+.rail .mini-tile .mini-cl{position:absolute;left:3px;bottom:3px;z-index:3;width:7px;height:7px;border-radius:50%;background:var(--muted);box-shadow:0 0 0 1.5px var(--solid)}
+.rail .mini-tile .mini-cl.on{background:var(--accent)}
+.rail .mini-tile.is-away .av{filter:grayscale(1) brightness(.7);opacity:.75}
+.rail .mini-tile.is-apart .av{opacity:.55}
+.rail .mini-tile:is(:hover,:focus-visible) .av{filter:none;opacity:1}
+.rail .mini-foot{flex:none;width:100%;display:flex;justify-content:center;padding:6px 0 8px}
+.rail .mini-add{display:grid;place-items:center;width:40px;height:36px;padding:0;border:0;border-radius:12px;color:var(--muted);cursor:pointer;transition:color .15s}
+.rail .mini-add:is(:hover,:focus-visible){color:var(--ink)}
+.rail .mini-add svg{width:17px;height:17px}
+/* 6. Centered header navigation: the four places and six tools in one strip in the top bar (ui/src/classic/header-nav.tsx). */
+.win-nav{flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;height:32px;padding:0 2px;border-radius:10px}
+.win-nav-sep{flex:none;width:1px;height:16px;margin:0 4px;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+.win-nav .tint{fill:currentColor;stroke:none;opacity:.2}
+.win-nav button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.win-nav .places{position:relative;display:grid;grid-template-columns:repeat(4,auto);align-items:center;height:32px;margin:0;border-radius:8px;background:none;box-shadow:none}
+.win-nav .places .drop{position:absolute;inset:2px 0;pointer-events:none;transition:opacity .2s}
+.win-nav .places .drop::before{content:"";position:absolute;inset:0 2px;border-radius:8px;background:var(--drop);box-shadow:var(--drop-edge)}
+.win-nav .place{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:32px;height:32px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:550;line-height:1.35;white-space:nowrap;cursor:pointer;transition:color .15s}
+.win-nav .place>*{position:relative}.win-nav .place svg{display:block;flex:none;width:15px;height:15px;transition:transform .28s var(--spring)}
+.win-nav .place.up{color:var(--ink)}.win-nav .place.up svg{transform:scale(1.1)}
+.win-nav .place b{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:color-mix(in srgb,var(--ink) 20%,var(--solid));color:var(--ink);font-size:11px;font-weight:700;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
+.win-nav .place.ask{color:var(--ask)}.win-nav .place.ask b{background:var(--warn);color:var(--on-warn,#1d1300)}
+.win-nav .rail-tools{position:relative;display:grid;grid-template-columns:repeat(6,auto);align-items:center;height:32px;border-radius:8px;background:none;box-shadow:none}
+.win-nav .rail-tools .drop{position:absolute;inset:2px 0;pointer-events:none;transition:opacity .2s}
+.win-nav .rail-tools .drop::before{content:"";position:absolute;inset:0 2px;border-radius:8px;background:var(--drop);box-shadow:var(--drop-edge)}
+.win-nav .tool{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:32px;height:32px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--muted);font:inherit;white-space:nowrap;cursor:pointer;transition:color .15s}
+.win-nav .tool .ico{position:relative;display:grid;place-items:center;flex:none;width:16px;height:16px;transition:transform .28s var(--spring)}
+.win-nav .tool svg{width:15px;height:15px}.win-nav .tool .ai-mini{width:14px;height:14px}
+.win-nav .tool .word{white-space:nowrap;font-size:12px;font-weight:550;line-height:1.35}
+.win-nav .tool.up{color:var(--ink)}.win-nav .tool.up .ico{transform:scale(1.1)}
+.win-nav .tool.needs-name .ico::after{content:"";position:absolute;top:-2px;right:-3px;width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--solid)}
+@media (max-width:1380px){
+  .win-nav .place,.win-nav .tool{gap:4px;padding:0 5px}
+  .win-nav-sep{margin:0 2px}
+}
+/* Narrow desktop windows collapse header nav labels visually while keeping accessible names, tooltips and 32px targets. */
+@media (max-width:1180px){
+  .win-nav .place,.win-nav .tool{gap:0;padding:0;width:32px}
+  .win-nav .place>span,.win-nav .tool .word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .win-nav .place b{position:absolute;top:1px;right:1px;min-width:14px;height:14px;padding:0 3px;font-size:9.5px;line-height:14px}
+}
+@media (max-width:760px){.win-nav{display:none}}
 /* Calm (Settings, public/theme.js): the same things as plain lists. No desks, no drawn glass, nothing slides or waves. The ring around the one that works keeps turning. */
-html[data-calm=on] :is(.rail,.side.wk,.b-pop){--sheet:color-mix(in srgb,var(--ink) 5%,transparent);--sheet-edge:none;--drop:color-mix(in srgb,var(--ink) 10%,transparent);--drop-edge:none;--well:none;--well-edge:inset 0 0 0 1px color-mix(in srgb,var(--ink) 10%,transparent)}
+html[data-calm=on] :is(.rail,.side.wk,.b-pop,.win-bar){--sheet:color-mix(in srgb,var(--ink) 5%,transparent);--sheet-edge:none;--drop:color-mix(in srgb,var(--ink) 10%,transparent);--drop-edge:none;--well:none;--well-edge:inset 0 0 0 1px color-mix(in srgb,var(--ink) 10%,transparent)}
+html[data-calm=on] .win-nav *,html[data-calm=on] .win-nav *::before,html[data-calm=on] .win-nav *::after{transition:none!important}
+html[data-calm=on] .win-nav .tint,html[data-calm=on] .win-nav .places .drop,html[data-calm=on] .win-nav .rail-tools .drop{display:none}
+html[data-calm=on] .win-nav :is(.place.up,.tool.up){background:var(--drop)}html[data-calm=on] .win-nav .place.up svg,html[data-calm=on] .win-nav .tool.up .ico{transform:none}
 html[data-calm=on] .rail *,html[data-calm=on] .rail *::before,html[data-calm=on] .rail *::after{transition:none!important}html[data-calm=on] :is(#rail-pane,.rail .rail-menu,.rail .hand,.desk-tag){animation:none!important}
+html[data-calm=on] .rail .mini-tile.active{background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 32%,transparent)}
 html[data-calm=on] .rail :is(.tint,.sub .lit){display:none}
 html[data-calm=on] .rail .floor{gap:6px;padding-top:4px}
 html[data-calm=on] .rail .desk.open{background:none;box-shadow:none}
@@ -196,5 +277,5 @@ html[data-calm=on] .rail .round{box-shadow:none}html[data-calm=on] .rail .rail-t
 html[data-calm=on] .rail .tool.up{background:var(--drop)}html[data-calm=on] .rail .tool.up .ico{transform:none}
 html.fx-rest .rail :is(.hand,.echo,.chair,.saying i),html.fx-rest .rail :is(.echo,.chair)::before{animation-play-state:paused}
 /* Looks with wide letters or a drawn edge: the words of the two button rows still fit. */
-html[data-skin=cyberpunk] .rail .place>span{letter-spacing:0}
-html:is([data-skin=angkor],[data-skin=lacquer]) .rail .tool .word{letter-spacing:-.06em}
+html[data-skin=cyberpunk] :is(.rail,.win-nav) .place>span{letter-spacing:0}
+html:is([data-skin=angkor],[data-skin=lacquer]) :is(.rail,.win-nav) .tool .word{letter-spacing:-.04em}

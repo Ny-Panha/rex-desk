@@ -38,7 +38,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;op
 html{--wide:calc(100vw / var(--zoomed,1));--left-room:0px;--side-now:clamp(312px,var(--side-pick,clamp(312px,26vw,380px)),clamp(312px,var(--wide) - 430px - var(--left-room),900px))}
 @media (min-width:761px){
   html{--left-now:clamp(282px,var(--left-pick,292px),clamp(292px,var(--wide) - 430px,420px));--left-room:calc(var(--left-now) + 10px)}
-  html.rail-off{--left-room:0px}
+  html.rail-off:not(.embed,.detached){--left-room:78px}
+  html.rail-off:is(.embed,.detached){--left-room:0px}
 }
 @media (min-width:981px){html{--left-now:clamp(282px,var(--left-pick,292px),clamp(292px,var(--wide) - 752px,420px))}}
 @media (min-width:761px){
@@ -65,6 +66,8 @@ html{--wide:calc(100vw / var(--zoomed,1));--left-room:0px;--side-now:clamp(312px
 .tour-card{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 .nt-pane{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 .agp-pop-sheet{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* The composer menu sits inside .box2.float-box (which already blurs the chat behind it), so translucent glass lets chat text bleed through unblurred: keep it solid. */
+.menu{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
 /* The chat popups (settings chip, context detail, the head menu) take the skin like every other menu: its ink, line and font.
    Their see-through glass, tinted with the skin's own solid color, comes from ui/src/styles/glass.css. */
 html :is(.set-pop,.ctx-panel,.ch-menu){color:var(--ink);border-color:var(--line);font-family:inherit}
@@ -94,15 +97,28 @@ select option,select optgroup{background:var(--solid);color:var(--ink)}
 
 @media (min-width:761px){
   html.rail-glide .chat-shell{transition:grid-template-columns .32s cubic-bezier(.22,1,.36,1),gap .32s cubic-bezier(.22,1,.36,1)}
-  .rail{width:var(--left-now);transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease;will-change:transform}
-  html.rail-off .chat-shell{grid-template-columns:0px minmax(0,1fr);gap:0}
-  html.rail-off .rail{transform:translateX(calc(-100% - 14px));opacity:0;pointer-events:none}
+  .rail{width:100%;min-width:0;transition:opacity .22s ease}
+  html.rail-off:not(.embed,.detached) .chat-shell{grid-template-columns:68px minmax(0,1fr);gap:10px}
+  html.rail-off:is(.embed,.detached) .chat-shell{grid-template-columns:0px minmax(0,1fr);gap:0}
+  html.rail-off:is(.embed,.detached) .rail{transform:translateX(calc(-100% - 14px));opacity:0;pointer-events:none}
   .stage>.side.on{transition:transform .32s cubic-bezier(.22,1,.36,1),opacity .22s ease,margin-right .32s cubic-bezier(.22,1,.36,1);will-change:transform}
   html.rail-glide .stage>.side.on{transition:width .32s cubic-bezier(.22,1,.36,1)}
   /* The panel's own width (--side-w on .side) and the gap before it both go, so the chat reaches the window edge. */
   .stage{transition:column-gap .32s cubic-bezier(.22,1,.36,1)}
   html.side-off .stage{column-gap:0}
   html.side-off .stage>.side.on{transform:translateX(calc(100% + 14px));opacity:0;pointer-events:none;margin-right:calc(-1*var(--side-w))}
+}
+/* Docked middle file viewer pane between Chat and Side panel (ui/src/components/files/window.tsx). */
+@media (min-width:901px){
+  html.docked-files:not(.detached,.embed){--files-now:clamp(280px,var(--files-pick,clamp(340px,44vw,680px)),clamp(300px,var(--wide) - 310px - var(--left-room) - var(--side-now),960px))}
+  html.docked-files:not(.detached,.embed) .stage{grid-template-columns:minmax(260px,1fr) var(--files-now) auto}
+  html.docked-files.side-off:not(.detached,.embed){--files-now:clamp(300px,var(--files-pick,clamp(420px,50vw,820px)),clamp(320px,var(--wide) - 310px - var(--left-room),960px))}
+  html.docked-files.side-off:not(.detached,.embed) .stage{grid-template-columns:minmax(260px,1fr) var(--files-now) 0px;column-gap:10px}
+  html.docked-files:not(.detached,.embed) .stage>.stage-files{grid-area:1 / 2;display:flex;min-width:0;min-height:0;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.16),inset 0 1px 0 var(--glass-edge)}
+  html.docked-files:not(.detached,.embed) .stage>.side{grid-area:1 / 3}
+}
+@media (min-width:981px) and (max-width:1360px){
+  html.docked-files:not(.detached,.embed){--side-now:clamp(250px,var(--side-pick,268px),clamp(250px,var(--wide) - 610px - var(--left-room),420px))}
 }
 @media (max-width:760px){.pane-toggle{display:none!important}html.side-off .stage>.side.on{display:none}}
 .pane-toggle{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
@@ -208,8 +224,10 @@ html:not([data-theme=dark]) .kg-kind{color:hsl(var(--h) 75% 34%)}
 .stage-head .kg-switch button.on{background:var(--raised);color:var(--ink);font-weight:600;box-shadow:inset 0 1px 0 var(--glass-edge)}
 .kl .kl-chips{max-height:none}
 
-.win-bar{position:fixed;inset:0 0 auto 0;z-index:90;height:34px;display:flex;align-items:center;gap:2px;padding:0 6px 0 10px;user-select:none;-webkit-user-select:none}
+.win-bar{position:fixed;inset:0 0 auto 0;z-index:90;height:34px;display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;user-select:none;-webkit-user-select:none}
 .win-bar.macos{padding-left:78px}
+.win-left{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:2px}
+.win-right{flex:1 1 0;min-width:max-content;display:flex;align-items:center;justify-content:flex-end;gap:2px}
 .win-fill{flex:1;height:100%;cursor:default}
 .win-btn{display:grid;place-items:center;width:40px;height:26px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);transition:background .15s,color .15s,border-color .15s}
 .solid-box{display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
@@ -403,12 +421,23 @@ html[data-skin=forest]{--core-a:#3ddc84;--core-b:#0b3d24;--core-hi:#e6ffe9}
 html[data-skin=sunset]{--core-a:#ff7a45;--core-b:#7a1f3d;--core-hi:#fff0d9}
 .rc-s0{stop-color:var(--core-hi,#d9ecff)}.rc-s1{stop-color:var(--core-a,#5aa2ff)}.rc-s2{stop-color:var(--core-b,#3a2a9a)}
 
-.win-bar .win-brand{display:flex;align-items:center;gap:8px;padding:0 6px;font-size:13px;pointer-events:none}
+.win-bar .win-brand{flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;font-size:13px;pointer-events:none}
 .win-bar .win-brand .av{width:20px;height:20px}
-.win-bar .win-brand b{font-weight:600;letter-spacing:.01em}
+.win-bar .win-brand b{font-weight:600;letter-spacing:.01em;white-space:nowrap}
 html.has-win-bar .rail-head{display:none}
 html.has-win-bar .rail{padding-top:8px}
 html.has-win-bar .chat-shell{padding-top:40px}
+/* Desktop browser top bar: mirrors the desktop window bar above 760px while leaving phones untouched. */
+@media (min-width:761px){
+  html.has-web-bar .rail-head,html.has-web-bar .rail-bell{display:none}
+  html.has-web-bar .rail{padding-top:8px}
+  html.has-web-bar .chat-shell{padding-top:40px}
+  html.has-web-bar[data-size=compact] .chat-shell{padding-top:calc(40px / .9)}
+  html.has-web-bar[data-size=large] .chat-shell{padding-top:calc(40px / 1.1)}
+  html.has-web-bar .fw.big{top:calc(40px + var(--note-h,0px))}
+  html.has-web-bar .fw:not(.big,.fw-docked){max-height:calc(100vh - 60px)}
+}
+@media (max-width:760px){.win-bar.web{display:none}}
 /* A narrow desktop window: the list fills the space under the window bar, so its bottom tabs stay inside the window. */
 @media (max-width:760px){html.has-win-bar .rail{height:auto;min-height:0}}
 .win-bar{height:40px}
@@ -425,9 +454,11 @@ html,body{height:100%;overflow:hidden}
 @media (max-width:760px){.head-actions .head-add{width:38px;height:38px;border-radius:50%}.head-actions .head-add svg{width:19px;height:19px}}
 .welcome .rex-core.xl{width:96px;height:96px}
 
-.win-slot{position:absolute;left:0;right:0;margin:0 auto;top:0;bottom:0;width:min(380px,calc(100% - 560px));min-width:0;display:flex;align-items:center;justify-content:center}
+.win-slot{position:absolute;left:0;right:0;margin:0 auto;top:0;bottom:0;width:min(380px,calc(100% - 560px));min-width:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+/* When centered nav fills the top bar on desktop, hang the island and sync note directly below the bar so they never overlap nav buttons. */
+@media (min-width:761px){.win-bar:has(.win-nav) .win-slot{top:40px;bottom:auto;height:40px}}
 .win-slot>.island-dock{position:absolute;top:0;left:50%;max-width:100%}.win-slot>.island-dock:has(> .island.open){max-width:none}.win-slot .island:not(.open){max-width:100%}
-.win-slot>#sync-note{position:static;max-width:100%;height:24px;padding:0 10px;box-shadow:none;overflow:hidden;white-space:nowrap}.win-slot:has(.island:not([hidden]))>#sync-note{display:none}
+.win-slot>#sync-note{position:static;max-width:100%;height:24px;padding:0 10px;box-shadow:none;overflow:hidden;white-space:nowrap;pointer-events:auto}.win-slot:has(.island:not([hidden]))>#sync-note{display:none}
 .cp kbd{padding:0 5px;border:1px solid var(--line);border-radius:5px;font:10.5px/16px var(--mono);color:var(--muted);background:color-mix(in srgb,var(--ink) 4%,transparent)}
 .win-working{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;margin-right:4px;border:0;border-radius:999px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:color-mix(in srgb,var(--accent) 40%,var(--ink));font-size:12px;font-weight:600;white-space:nowrap}
 .win-working[hidden]{display:none}
@@ -444,6 +475,7 @@ html.has-win-bar .rail-bell{display:none}
 .win-bar.windows .win-brand,.win-bar.windows .win-btn,.win-bar.windows .win-bell,.win-bar.windows .win-update,.win-bar.windows .win-working,.win-bar.windows .solid-box.compact{flex:none}
 .win-bar.windows .win-brand b{white-space:nowrap}
 .win-bar.windows .win-fill{min-width:0}
+@media (max-width:960px){.win-bar.windows .win-brand .win-name{display:none}}
 @media (max-width:760px){.win-bar.windows .solid-box.compact{display:none}}
 @media (max-width:600px){.win-bar.windows .win-update,.win-bar.windows .win-working{position:relative;padding:0 9px}.win-bar.windows .win-update span,.win-bar.windows .win-working span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 
@@ -502,9 +534,14 @@ html.embed .chat-shell{zoom:.88;height:calc(100dvh / .88);max-height:calc(100dvh
    Linux and older Macs does that sum its own way: the window grew taller than the screen and the chat box fell off the bottom. A percentage of the page is the same in every engine and every text size. */
 @media (min-width:761px){#root{height:100%}#root>.chat-shell{height:100%;max-height:100%}}
 
-html.has-win-bar .fw.big{top:48px}
+html.has-win-bar .fw.big{top:40px}
 
-html.has-win-bar .fw:not(.big){max-height:calc(100vh - 60px)}
+html.has-win-bar .fw:not(.big,.fw-docked){max-height:calc(100vh - 60px)}
+.fw.big{border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+.fw.big .fw-editor .CodeMirror{background:var(--solid)}
+.fw.fw-docked{position:relative;z-index:auto;inset:auto;width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+.fw.fw-docked .fw-head{cursor:default}
+.fw.fw-docked .fw-editor .CodeMirror{background:var(--solid)}
 .ag-notes{display:flex;flex-direction:column;gap:10px}
 .nt-tabs{display:flex;align-items:center;gap:4px}
 .nt-tabs [role=tab]{position:relative;padding:6px 12px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);font:600 13.5px/1 var(--sans);cursor:pointer}

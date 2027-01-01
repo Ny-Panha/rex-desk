@@ -14,7 +14,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | Playbook steps or their default text | `src/memory.js` `PLAYBOOK_TRACKS`; moves in `src/coordinator.js` `applyStepSignal` |
 | Task fields, numbers, or lane order | `src/local-tasks.js`; checks in `src/task-order.js` `orderPlan` |
 | Clone limits, folders, or merge back | `src/shadow-clone.js` `ShadowClones`; a finished one goes with `src/clone-close.js` |
-| The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage); its settings chip (AI, model, effort, permission) is `ui/src/components/chat/settings-chip.tsx`, its context ring `ui/src/components/chat/context-ring.tsx` |
+| The message box | `ui/src/components/chat/composer.tsx` (drafts are kept per chat in the tab's session storage); its `+` menu is `ui/src/components/chat/plus-menu.tsx`, its settings chip (AI, model, effort, permission) is `ui/src/components/chat/settings-chip.tsx`, its context ring `ui/src/components/chat/context-ring.tsx` |
 | Live updates in open pages | `src/server.js` `notify` sends `change` on `/api/events` (with the chat's `runId` for a new message, `babysit` when Babysit changed); `ui/src/lib/query.ts` `listenForChanges` refetches |
 | Which chat opens on start or reload, and its scroll place | `ui/src/lib/last-chat.ts`; read in `ui/src/routes/index.tsx` and `ui/src/lib/follow-end.ts` |
 | AI accounts showing at once, then checked | `ui/src/classic/tour-ai.tsx` `seedTourAi`, `loadTourAi`; the page "Your AIs" in `ui/src/features/ais/data.ts` and `left.tsx` |
@@ -29,7 +29,7 @@ Find the job in the first table, open that file, and search for the name given. 
 | A pull request already open | `publishChecks` in `src/coordinator.js` asks GitHub (`pullRequestState`); a merged or closed one makes way for a new one. `publish` pushes to an open one, also one opened outside Rex Desk (`openPullRequest`), and returns its link |
 | Babysit | `ui/src/features/pages/babysit.tsx` the page, `ui/src/components/chat/babysit.tsx` the picker and the pill in the chat head (`head.tsx` `pill`); looks in `ui/src/styles/babysit.css`; `src/babysit.js` `dashboard` and `view` give the data |
 | Tasks pages in the new look | `ui/src/components/tasks/`: `list.tsx` List and who is working, `filter.tsx` the Filter menu, `lanes.tsx` Lanes and Tree, `task.tsx` task page, `activity.tsx` its line of time; looks in `ui/src/styles/tasks.css`; data in `ui/src/lib/tasks.ts`, edits in `ui/src/lib/task-actions.ts` |
-| Sidebar | `ui/src/classic/rail.tsx` puts it together (and draws the phone list); the desks in `desks.tsx`, the meetings in `meetings.tsx`, places, tabs, + and tools in `rail-bar.tsx`, one row in `rows.tsx`, all in `ui/src/classic`; who sits where and how big in `ui/src/lib/desks.ts`; styles in `public/sidebar.css`; the menus of an agent, a group and a room in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
+| Sidebar | `ui/src/classic/rail.tsx` puts it together (and draws the phone list); the desks in `desks.tsx`, the collapsed 68 px icon rail in `mini-rail.tsx`, the meetings in `meetings.tsx`, places, tabs, + and tools in `rail-bar.tsx`, desktop centered header nav (`Places` + `Dock`) in `header-nav.tsx`, one row in `rows.tsx`, all in `ui/src/classic`; who sits where and how big in `ui/src/lib/desks.ts`; styles in `public/sidebar.css`; the menus of an agent, a group and a room in `ui/src/components/groups.tsx` (wired in `ui/src/classic/live.ts`) |
 | UI text or Khmer | `t('English text')` in the page, Khmer in `public/i18n/km.json`; run `node scripts/i18n-keys.mjs` |
 | Colors and themes | `public/themes.css`, `public/theme.js` |
 | Calm (plain lists and a still background; what loads or works keeps moving) | saved in `public/theme.js`, which also tells the other open windows; `ui/src/lib/calm.ts` answers it: `useCalm` for a list, `still` and `onStill` for anything that moves for show, `less` when the computer asks for less motion; `ui/src/lib/rest.ts` holds every endless animation when nobody can see it; style at the end of `public/sidebar.css` |
@@ -252,6 +252,8 @@ Find the job in the first table, open that file, and search for the name given. 
 - `src/live-checkout.js`: pulls the checkout the desk runs from
 - `src/feedback.js`: words and files the person sends with a Needs you answer, put into what each agent reads
 - `src/files.js`: file window: open, save, preview
+- `src/docx-edit.js`: lossless in-place Word (`.docx`) reader and XML saver (paragraphs, tables, inline images, preserving original Word styles and media)
+- `src/html-preview.js`: inlines local relative CSS, images and fonts from an HTML file's folder so sandboxed file-window previews render saved web pages with full styling under the strict CSP
 - `src/project-files.js`: folders of the person's projects for the list in the file window: one folder at a time, read only, never outside a project, no keys
 - `src/downloads.js`: Download in the desktop app: saves into Downloads, Show in folder
 - `src/file-edit.js`: safe edits of text and `.env` files
@@ -376,6 +378,7 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/components/study.tsx`: Learn Rex Desk, the courses of rexdesk.app shown inside the app (`/api/study` gets the one-time sign-in code)
 - `ui/src/components/chat/copy.tsx`: copy button under a reply
 - `ui/src/components/chat/float-pop.tsx`: popups over the message box (settings, context), drawn on the page body; a bottom sheet on a phone
+- `ui/src/components/chat/plus-menu.tsx`: the `+` Add Context menu of the message box (Files, Folder, Project files, Mentions, and collapsible Actions)
 - `ui/src/styles/composer-float.css`: the glass message box, its chip, ring and popups
 - `ui/src/styles/glass.css`: the one glass look of every floating piece (head pills, message box, popups, menu, plan trail, island), tied to the glass slider, plus the short wait before hover-only buttons fade out
 - `ui/src/lib/hover-grace.ts`: `useHoverGrace`, hover popups that open fast and stay a moment after the pointer leaves (plan trail, More menu)
@@ -388,7 +391,8 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/lib/desks.ts`: the teams of the sidebar as desks: which desk an agent sits at (`desksOf`), which desks share a row, how many faces fit in a line with their whole names and how big they are (`seating`), where small copies may stand (`reach`), the short names, what a desk says on its front, and `sameDesk`, which keeps a desk that did not change from being drawn again
 - `ui/src/classic/desks.tsx`: `Floor`, all desks: a closed one shows faces, an open one the rows (kept in this browser as `rex-desk-open`), the walk between them, the label beside the list for the face you point at, and the keys; `FreeDesk` for a desk with no agents yet
 - `ui/src/classic/meetings.tsx`: the Meetings tab: a round table for the room where somebody writes, rows for the others, the ended ones folded
-- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones while a clone works, "2 more below" on the faded end of the list, and the row of tools at the bottom
+- `ui/src/classic/mini-rail.tsx`: the collapsed 68 px desktop icon rail (`html.rail-off`): Rex Agent, quick Agents/Meetings switch, clickable agent faces/rooms with hover `.desk-tag` tooltips, and a `+` button
+- `ui/src/classic/rail-bar.tsx`: the four places, the tabs, the +, the line with Stop all clones while a clone works, "2 more below" on the faded end of the list, and the row of tools; `ui/src/classic/header-nav.tsx` mounts the places and tools centered in the desktop top bar (`WinBar` / `WebBar`)
 - `ui/src/classic/rows.tsx`: one row of the list (`RailItem`) and its pin (`PinRow`), the same for agents and rooms
 - `ui/src/classic/clone-lines.tsx`: the lines under an agent in the computer and phone lists, one per clone with its task and state; a click opens the clone
 - `ui/src/lib/stop-clones.ts`: Stop all clones: the question on the phone and in an agent's chat, and the five seconds with Undo in the list on a computer
@@ -413,10 +417,11 @@ The app is React in `ui/src` (TanStack Router and Query, Zustand), built by `npm
 - `ui/src/features/news/list.tsx`: our own notices in Notifications (rows, the tab "Rex Desk", the dot on the bell); `line.tsx`: the small line for a note without a banner; `offers.tsx`: the switch "Show me offers"; `words.tsx`: a small note drawn from its text with `public/news/notice-text.js`, the same file as on our server
 - `ui/src/lib/open-address.ts`: the one function that opens an address from outside in the browser
 - `ui/src/components/palette.tsx`: Ctrl+K search
-- `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
+- `ui/src/components/files/window.tsx`: file window in the app (drawn on the page body, outside the text-size zoom, or docked between the chat and the side panel when opened from the side panel's inline `All files` explorer); an agent's file opens only in the window of its own chat, and in a small window it sits above the message box
 - `ui/src/components/desk-note.tsx`: the one place for hidden terminals, hidden files and "Reconnecting": left in the window bar, a row at the top in a browser; on a phone or in a chat's own window under the agent's name (`.ch-away` in `ui/src/components/chat/head.tsx`) and files in "..."; styles by `.offline` in `public/chat.css`
 - `ui/src/components/files/window.tsx` (FilesAlone): file window on its own page (/files)
-- `ui/src/components/files/list.tsx` (`ProjectList`): the list of a project's folders and files inside the file window; a file or folder is dragged, or added with +, into the message box
+- `ui/src/components/files/list.tsx` (`ProjectList`): the list of a project's folders and files inside the file window or inline inside the side panel's Files tab (`All files` dropdown with filter and refresh); a file or folder is dragged, or added with +, into the message box
+- `ui/src/components/files/doc-editor.tsx` (`DocEditor`): in-place Word (`.docx`) paragraph and table editor with `doc-editor.css`, paired with `src/docx-edit.js`
 - `ui/src/lib/refs.ts`: the files and folders a message refers to, kept per chat until it is sent; `composer.tsx` shows them inside the message box and sends them as paths
 - `ui/src/components/terminal/`: the person's own terminals, only in the main window of the desktop app: `window.tsx` the window with its tabs and questions, `place.ts` where it stands, `yours.tsx` the part in the side panel, `folder.ts` which folder belongs to a chat; looks in `ui/src/styles/terminal.css`, colours are the `--term-*` tokens in `public/chat.css`
 - `ui/src/lib/terminals.ts`: what the page asks of `/api/door/` and the list it gets back; the key from the desktop app stays in this file

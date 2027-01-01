@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from '@tanstack/react-router';
 import { t } from '../lib/i18n';
 import { useSnapshot } from '../lib/query';
 import { PF_CHEV, PF_ICON } from './icons';
+import { usePanes } from './panes';
 
 import { startTour } from '../features/welcome/store';
 
@@ -28,12 +30,17 @@ export function Profile() {
   const go = useNavigate();
   const [open, setOpen] = useState(false);
   const [pref, setPref] = useState(themeApi()?.preference || 'system');
+  const railOpen = usePanes(state => state.rail);
   const foot = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     setPref(themeApi()?.preference || 'system');
-    foot.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const away = (event: PointerEvent) => { if (!foot.current?.contains(event.target as Node)) setOpen(false); };
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!foot.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
+    };
     const keys = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setOpen(false); foot.current?.querySelector<HTMLElement>('.pf-trigger')?.focus(); } };
     document.addEventListener('pointerdown', away); document.addEventListener('keydown', keys);
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', keys); };
@@ -58,28 +65,33 @@ export function Profile() {
   );
   const seg = (value: string, label: string) => <button type="button" className={`pf-seg${pref === value ? ' on' : ''}`} role="menuitemradio" aria-checked={pref === value} onClick={() => { themeApi()?.set?.(value); setPref(value); }}>{label}</button>;
 
+  const menu = (
+    <div ref={menuRef} className={`pf-menu${railOpen ? '' : ' pf-mini-pop'}`} id="pf-menu" role="menu" aria-label={t('Account and settings')} hidden={!open}>
+      <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><span>{PF_CHEV}</span></button>
+      <div className="pf-div" />
+      {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
+      {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
+      {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'ais' } }); }, PF_ICON.chip, t('Your AIs'), null, false)}
+      {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
+      {item(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, PF_ICON.keys, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>, false)}
+      <div className="pf-div" />
+      <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
+      <div className="pf-div" />
+      {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
+      {item(() => { setOpen(false); openStudy(); }, PF_ICON.learn, t('Learn Rex Desk'), studyOut ? <span className="pf-ver">{t('In its own window')}</span> : null, false)}
+      {item(() => { setOpen(false); foot.current?.querySelector<HTMLElement>('.pf-trigger')?.focus(); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
+      {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Sign out'), null, false)}</> : null}
+    </div>
+  );
+  const shell = !railOpen && open ? document.querySelector('.chat-shell') : null;
+
   return (
     <div ref={foot} className="rail-foot">
       <div className="pf-row">
         <button type="button" className="pf-trigger" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={t('Your account and settings')}><PfAvatar who={who} image={image} /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span>{updateNew ? <span className="pf-new" title={t('Update ready')} /> : null}</button>
         <button type="button" className={`pf-rowver${updateNew ? ' new' : ''}`} onClick={() => page('about')} title={t('About Rex Desk: version, storage and what it holds')}>{version}</button>
       </div>
-      <div className="pf-menu" id="pf-menu" role="menu" aria-label={t('Account and settings')} hidden={!open}>
-        <button type="button" className="pf-item pf-acct" role="menuitem" onClick={() => page('backup')}><PfAvatar who={who} image={image} extra="lg" /><span className="pf-meta"><b>{name}</b>{plan ? <small>{plan}</small> : null}</span><span>{PF_CHEV}</span></button>
-        <div className="pf-div" />
-        {free ? item(() => page('backup'), PF_ICON.up, t('Upgrade plan'), null, false) : null}
-        {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'person' } }); }, PF_ICON.sliders, t('Personalization'), null, false)}
-        {item(() => { setOpen(false); void go({ to: '/$section', params: { section: 'ais' } }); }, PF_ICON.chip, t('Your AIs'), null, false)}
-        {item(() => page(), PF_ICON.gear, t('Settings'), null, false)}
-        {item(() => { setOpen(false); useKeysHelp.setState({ open: true }); }, PF_ICON.keys, t('Keyboard shortcuts'), <span className="pf-ver">{modKey()}/</span>, false)}
-        <div className="pf-div" />
-        <div className="pf-appear" role="group" aria-label={t('Appearance')}><span className="pf-seg-wrap">{seg('light', t('Light'))}{seg('system', t('System'))}{seg('dark', t('Dark'))}</span></div>
-        <div className="pf-div" />
-        {item(() => page('about'), PF_ICON.info, t('About Rex Desk'), <><span className="pf-ver">{version}</span>{updateNew ? <span className="pf-dot good" title={t('Update ready')} /> : null}</>, false)}
-        {item(() => { setOpen(false); openStudy(); }, PF_ICON.learn, t('Learn Rex Desk'), studyOut ? <span className="pf-ver">{t('In its own window')}</span> : null, false)}
-        {item(() => { setOpen(false); foot.current?.querySelector<HTMLElement>('.pf-trigger')?.focus(); startTour(); }, PF_ICON.compass, t('Take the tour'), null, false)}
-        {signedIn ? <><div className="pf-div" />{item(() => void logOut(), PF_ICON.logout, t('Sign out'), null, false)}</> : null}
-      </div>
+      {shell ? createPortal(menu, shell) : menu}
     </div>
   );
 }

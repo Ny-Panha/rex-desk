@@ -8,7 +8,7 @@ const SMALL = 48;
 const TOP = 180;
 // These stand beside the pieces or above them, never behind: both sides of the window, the pieces themselves, the island, our banners, and what
 // opens out of the right side.
-const NEVER_BEHIND = '.rail, #side, .float-top, .chat-head, .island-dock, .bn, .b-pop';
+const NEVER_BEHIND = '.rail, #side, .float-top, .chat-head, .island-dock, .bn, .b-pop, .win-bar';
 
 export function wireGlass() {
   const behind = new Set<Element>();

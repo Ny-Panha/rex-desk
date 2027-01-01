@@ -1,7 +1,8 @@
 import { t } from '../lib/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouterState } from '@tanstack/react-router';
-import { SideEdge } from './edge';
+import { FilesEdge, SideEdge } from './edge';
+import { setDockHost } from '../components/files/window';
 import { usePanes } from './panes';
 import { useSnapshot } from '../lib/query';
 import { chatKey, detach, detachedHere, mainRunOf } from '../lib/detach';
@@ -102,6 +103,8 @@ export function Stage({ members = null, banner = null, children, composer = null
         <div className="float-foot" ref={foot}>{composer}</div>
         {top ? null : toEnd}
       </div>
+      <div className="stage-files" id="stage-files" ref={setDockHost} />
+      <FilesEdge />
       <aside className={`side${side ? ' on' : ''} ${sideClass}`.trim()} id="side">{side}</aside>
       {side && sideClass.includes('wk') ? <SideEdge /> : null}
     </>
@@ -115,6 +118,8 @@ export function Stage({ members = null, banner = null, children, composer = null
         {composer || <div />}
         {top ? null : toEnd}
       </div>
+      <div className="stage-files" id="stage-files" ref={setDockHost} />
+      <FilesEdge />
       <aside className={`side${side ? ' on' : ''} ${sideClass}`.trim()} id="side">{side}</aside>
     </>
   );

@@ -11,7 +11,7 @@ export { SearchField, DayField, ICONS } from '../components/controls';
 export { WorkDone, WorkLine } from './line/line';
 export { Scene, WorkScreen } from './line/screen';
 export { answers as answerGlides } from './line/moves';
-export type { WorkKind, WorkStep } from './line/count';
+export type { WorkKind, WorkPlanStep, WorkStep } from './line/count';
 export { FlowLine } from '../side/flow-line';
 export { calm, still, useCalm } from '../lib/calm';
 export { t } from '../lib/i18n';

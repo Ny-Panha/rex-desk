@@ -1,7 +1,14 @@
 // What the light line counts and which small pictures it shows. No page needed, so a test reads it as it is.
 export type WorkKind = 'think' | 'read' | 'web' | 'write' | 'run' | 'talk' | 'look';
+export type WorkPlanStep = { id: string; text: string; state: 'done' | 'active' | 'pending' };
 export type WorkStep = {
-  id: string; kind: WorkKind; words: string; /** Time of day, ready to read. */ time?: string;
+  id: string; kind: WorkKind; words: string;
+  /** Short action verb shown before a filename (e.g. "Edited", "Created", "Read"). */ verb?: string;
+  /** Target filename shown beside the verb (e.g. "docx-edit.js"). */ file?: string;
+  /** Short uppercase file extension badge (e.g. "JS", "TSX"). */ ext?: string;
+  /** Collapsible reasoning row ("Thought for Xs") when real thinking events exist in state. */ thought?: boolean;
+  /** True only when real expandable detail exists (diff lines, command output, reasoning text, file path). */ expandable?: boolean;
+  /** Time of day, ready to read. */ time?: string;
   /** Seconds, when they are known. */ took?: number; state?: 'runs' | 'failed'; /** Lines it added and took away. */ changed?: [added: number, removed: number];
   /** Not read yet: how many stand here. */ behind?: number;
 };

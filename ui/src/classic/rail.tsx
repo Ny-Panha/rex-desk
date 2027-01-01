@@ -3,7 +3,7 @@ import { useHeld } from '../lib/held';
 import { inboxEntries } from '../lib/inbox';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { t, statusText, waitText } from '../lib/i18n';
 import { clonesAtWork, mainAtWork, workingCount } from '../lib/clones';
@@ -22,7 +22,9 @@ import { tellDesks } from '../lib/seated';
 import { doingText } from '../lib/tool-line';
 import { Floor, FreeDesk, type Seat, type Team } from './desks';
 import { Meetings } from './meetings';
-import { Add, Below, ClonesLine, Dock, Edge, Places, Tabs, type Tab } from './rail-bar';
+import { MiniRail } from './mini-rail';
+import { usePanes } from './panes';
+import { Add, Below, ClonesLine, Edge, Tabs, type Tab } from './rail-bar';
 import { RailItem, type Act } from './rows';
 import { openNote, toggleNotices } from '../components/notices';
 import { openMoreSheet } from '../components/more-sheet';
@@ -32,12 +34,10 @@ import { NewsLine } from '../features/news/line';
 import { NewsDot } from '../features/news/list';
 import { OfferCard } from '../features/offer/side-card';
 import { useWeekShows, WeekCard } from '../features/welcome/week';
-import { AiMini } from '../components/ai-mini';
-import { levelsNow } from '../lib/ai-levels';
 import { detach, useDetached } from '../lib/detach';
 
-// The left sidebar. On a computer: Rex Agent, four places, the teams at their desks or the meetings, and the row of tools (desks.tsx,
-// meetings.tsx, rail-bar.tsx; styles in public/sidebar.css). On a phone: the chat list like a messenger.
+// The left sidebar. On a computer: Rex Agent, the teams at their desks or the meetings (desks.tsx,
+// meetings.tsx, rail-bar.tsx; styles in public/sidebar.css). Places and tools live in the centered header bar. On a phone: the chat list like a messenger.
 const WORKING = ['starting', 'running', 'queued', 'verifying'];
 const FINISHED = ['ready_for_review', 'needs_evidence', 'published', 'failed', 'interrupted', 'stopped', 'finished'];
 export const guardStopped = (run: any) => Boolean(run?.stuckStopped) && FINISHED.includes(run?.state);
@@ -56,8 +56,6 @@ const MAIN_MOOD: Record<string, Mood> = { replying: 'working', waiting: 'waiting
 export function Rail() {
   const { data } = useSnapshot();
   const snap = (data || {}) as any;
-  // Filled by the page "Your AIs"; the left bar asks for nothing itself.
-  const { data: aiAccounts } = useQuery<any>({ queryKey: ['agents-accounts'], enabled: false });
   const go = useNavigate();
   const client = useQueryClient();
   const say = useUi(state => state.say);
@@ -73,6 +71,7 @@ export function Rail() {
   const folded = (key: string) => collapsed.has(key) && !states.on;
   const unread = (key: string) => snap.notices?.byKey?.[key] || 0;
   const detached = useDetached();
+  const railOpen = usePanes(state => state.rail);
   const current = /^\/chat\/(.+)$/.exec(path)?.[1] || (path === '/chat' ? 'main' : '');
 
   const runs: any[] = snap.runs || [];
@@ -95,11 +94,6 @@ export function Rail() {
   const dotOf = (agent: any) => isOnline(agent) ? 'good' : awake(agent) ? '' : agentTone(agent, stopped(agent));
   const held = useHeld(state => state.hidden);
   const line = useMemo(() => inboxEntries(snap), [snap]), inLine = line.filter(entry => !held.includes(entry.id)).length;
-  const busy = agents.filter(agent => agent.status?.state === 'busy').length;
-  const tasks = (snap.tasks || []).filter((task: any) => task.active && !task.demo);
-  const openTasks = snap.taskCounts ? (snap.taskCounts.open || 0) + (snap.taskCounts.waiting || 0) : tasks.filter((task: any) => task.status !== 'done').length;
-  const counts = snap.taskCounts;
-  const taskSummary = counts && counts.open + counts.waiting + counts.done ? t`${counts.open} open · ${counts.waiting} waiting · ${counts.done} done` : '';
   const mainLive = (() => {
     const listed = specialists.find(agent => agent.kind === 'main')?.status; if (listed) return listed;
     const own = (snap as any).mainAgent?.status; if (own?.watching && own.state === 'idle') return own;
@@ -232,44 +226,97 @@ export function Rail() {
     {phoneTab(() => void go({ to: '/$section', params: { section: 'settings' } }), t('Settings'), ic(SETTINGS_GEAR))}
   </nav>;
 
+  const mainAvatar = (
+    <WithDot dot={mainDot}>
+      <RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} />
+    </WithDot>
+  );
+  const mainIdle = (mainLive as any).watching ? statusText((mainLive as any).label) : mainOnline ? t('Online') : t('Asleep');
+  const mainSub = guardStopped(main)
+    ? t('Stopped')
+    : nowText((mainLive as any).now) || (mainLive.state === 'idle' ? mainIdle : main ? stateLabel(main) : t('Not started'));
+  const mainMoodValue: Mood | '' = guardStopped(main)
+    ? 'stopped'
+    : ['busy', 'replying'].includes(mainLive.state)
+      ? 'working'
+      : mainLive.state === 'waiting'
+        ? 'waiting'
+        : (mainLive as any).watching || mainOnline
+          ? 'here'
+          : mainLive.state === 'idle' ? 'asleep' : '';
+  const mainWarm = String((mainLive as any).warmUntil || ''), mainTtl = Number((mainLive as any).warmTtl) || 300;
+  const agentNews: '' | 'ask' | 'new' = all.waiting ? 'ask' : seats.some(seat => seat.unread) ? 'new' : '';
+  const roomNews: '' | 'ask' | 'new' = rooms.some(room => unread(`room:${room.id}`)) ? 'new' : '';
+  const tabNews = { agents: agentNews, rooms: roomNews };
+  const currentRoom = /^\/room\/(.+)$/.exec(path)?.[1] || '';
+
   return (
     <>
-      <div className="rail-head"><span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span><span className="spacer" />
-        <button type="button" className="rail-bell tile" data-action="nt-panel" onClick={toggleNotices} title={t('Notifications: what your agents did')} aria-label={t('Notifications')}><span>{SVG.bell}</span>{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : <NewsDot />}</button>
+      <div className="rail-head">
+        <span className="brand"><img className="brand-logo" src="/favicon.svg" alt="" width="26" height="26" /><strong>{t('Rex Desk')}</strong></span>
+        <span className="spacer" />
+        <button type="button" className="rail-bell tile" data-action="nt-panel" onClick={toggleNotices} title={t('Notifications: what your agents did')} aria-label={t('Notifications')}>
+          <span>{SVG.bell}</span>{snap.notices?.unread ? <b>{snap.notices.unread > 99 ? '99+' : snap.notices.unread}</b> : <NewsDot />}
+        </button>
       </div>{phoneHead}
-      <div className="rail-desk rail-top">
-        <RailItem avatar={<WithDot dot={mainDot}><RexCore size="sm" agents={specialists.filter(agent => agent.kind !== 'main').length} /></WithDot>} name={t('Rex Agent')} spot="rex" badge={unread('main:')} active={current === 'main'} apart={detached.has('main:') ? 'main:' : ''} act={act} open={() => open('main')}
-          sub={guardStopped(main) ? t('Stopped') : nowText((mainLive as any).now) || (mainLive.state === 'idle' ? ((mainLive as any).watching ? statusText((mainLive as any).label) : mainOnline ? t('Online') : t('Asleep')) : main ? stateLabel(main) : t('Not started'))}
-          mood={guardStopped(main) ? 'stopped' : ['busy', 'replying'].includes(mainLive.state) ? 'working' : mainLive.state === 'waiting' ? 'waiting' : (mainLive as any).watching || mainOnline ? 'here' : mainLive.state === 'idle' ? 'asleep' : ''} warm={String((mainLive as any).warmUntil || '')} ttl={Number((mainLive as any).warmTtl) || 300} />
-        <Places path={path} act={act} places={[
-          { type: 'inbox', icon: RAIL.needs, name: t('Needs you'), count: inLine, warn: true, hint: t('Replies and approvals') },
-          { type: 'tasks', icon: RAIL.tasks, name: t('Tasks'), count: busy || openTasks, hint: taskSummary || (busy ? t`${busy} being worked on` : '') },
-          { type: 'person', icon: RAIL.know, name: t('Knowledge') },
-        ]} />
-        <div className="rail-bar">
-          <Tabs tab={tab} pick={pickTab} news={{ agents: all.waiting ? 'ask' : seats.some(seat => seat.unread) ? 'new' : '', rooms: rooms.some(room => unread(`room:${room.id}`)) ? 'new' : '' }} />
-          {tab === 'agents' && (agents.length > 1 || sift.mood) ? <button type="button" className={`rail-round rail-glass${sift.mood ? ' on' : ''}`} onClick={() => setSift({ open: !sift.open, mood: '' })} title={t('Show agents')} aria-label={t('Show agents')} aria-expanded={sift.open}>{RAIL.filter}</button> : null}
-          <Add tab={tab} canGroup={canGroup} explain={!groupsCount} act={act} />
+      {railOpen ? (
+        <div className="rail-desk rail-top">
+          <RailItem
+            avatar={mainAvatar} name={t('Rex Agent')} spot="rex" badge={unread('main:')} active={current === 'main'}
+            apart={detached.has('main:') ? 'main:' : ''} act={act} open={() => open('main')}
+            sub={mainSub} mood={mainMoodValue} warm={mainWarm} ttl={mainTtl}
+          />
+          <div className="rail-bar">
+            <Tabs tab={tab} pick={pickTab} news={tabNews} />
+            {tab === 'agents' && (agents.length > 1 || sift.mood) ? (
+              <button
+                type="button" className={`rail-round rail-glass${sift.mood ? ' on' : ''}`}
+                onClick={() => setSift({ open: !sift.open, mood: '' })}
+                title={t('Show agents')} aria-label={t('Show agents')} aria-expanded={sift.open}
+              >{RAIL.filter}</button>
+            ) : null}
+            <Add tab={tab} canGroup={canGroup} explain={!groupsCount} act={act} />
+          </div>
+          {tab === 'agents' && sift.open ? (
+            <div className="rail-states" role="group" aria-label={t('Show agents')}>
+              {moodChip('working', t('Working'), workingCount(snap))}
+              {moodChip('waiting', t('Needs you'), all.waiting)}
+              {moodChip('asleep', t('Asleep'), asleep)}
+              {all.stopped || sift.mood === 'stopped' ? moodChip('stopped', t('Stopped'), all.stopped) : null}
+            </div>
+          ) : null}
         </div>
-        {tab === 'agents' && sift.open ? <div className="rail-states" role="group" aria-label={t('Show agents')}>{moodChip('working', t('Working'), workingCount(snap))}{moodChip('waiting', t('Needs you'), all.waiting)}{moodChip('asleep', t('Asleep'), asleep)}{all.stopped || sift.mood === 'stopped' ? moodChip('stopped', t('Stopped'), all.stopped) : null}</div> : null}
-      </div>
+      ) : (
+        <MiniRail
+          main={{
+            avatar: mainAvatar, name: t('Rex Agent'), sub: mainSub, mood: mainMoodValue,
+            badge: unread('main:'), active: current === 'main',
+            apart: detached.has('main:') ? 'main:' : '', warm: mainWarm, ttl: mainTtl, open: () => open('main'),
+          }}
+          tab={tab} pickTab={pickTab} news={tabNews} teams={everyone} rooms={rooms} roomSaved={snap.sidebar?.rooms}
+          agents={specialists} currentRoom={currentRoom} unread={unread} detached={detached} act={act}
+        />
+      )}
       <div className="rail-scroll"><Edge /><PhoneListCard />{phoneChats}
-        <div className="rail-desk" id="rail-pane" role="tabpanel" aria-labelledby={`rail-tab-${tab}`} data-on={tab} key={tab}>
-          {data && (stopping || clonesWork && tab === 'agents') ? <ClonesLine /> : null}
-          {!data ? null : tab === 'rooms' ? <Meetings rooms={rooms} saved={snap.sidebar?.rooms} messages={snap.messages || []} agents={specialists} current={/^\/room\/(.+)$/.exec(path)?.[1] || ''} unread={unread} detached={detached} ago={ago} act={act} /> : <>
-            {agents.length || teams.length ? <Floor desks={teams} sifting={Boolean(sift.mood)} above={stopping || clonesWork ? 28 : 0} act={act} /> : <FreeDesk act={act} />}
-            {sift.mood && teams.every(desk => desk.list.every(seat => seat.hidden)) ? <p className="rail-empty rail-none">{t('No agents match.')} <button type="button" className="rail-clear" onClick={() => setSift({ open: false, mood: '' })}>{t('Clear')}</button></p> : null}
-          </>}
-        </div>
-      </div><Below tab={tab} /><WeekCard />{phoneTabs}{week ? null : <OfferCard />}
-      <div className="rail-desk rail-end"><Dock path={path} act={act} tools={[
-        { type: 'ais', name: t('Your AIs'), word: t('AIs'), hint: t('Your AIs: what is left and what was used'), icon: <AiMini levels={levelsNow(snap, aiAccounts)} /> },
-        { type: 'playbooks', name: t('Playbooks'), word: t('Playbook'), hint: t('Playbooks: the steps each kind of task goes through'), icon: RAIL.steps },
-        { type: 'monitor', name: t('Memory'), word: t('Memory'), hint: t('Memory and what uses it'), icon: RAIL.memory },
-        { type: 'devices', name: t('Devices'), word: t('Devices'), hint: snap.devices?.self?.named === false ? t('Name this computer') : t('Devices: your other computers and phone'), icon: RAIL.devices, mark: snap.devices?.self?.named === false },
-        { type: 'market', name: t('Market'), word: t('Market'), hint: t('Market: skills, commands and MCP servers'), icon: RAIL.market },
-        { type: 'exp', name: t('Labs'), word: t('Labs'), hint: t('Experimental'), icon: RAIL.exp },
-      ]} /></div>
+        {railOpen ? (
+          <div className="rail-desk" id="rail-pane" role="tabpanel" aria-labelledby={`rail-tab-${tab}`} data-on={tab} key={tab}>
+            {data && (stopping || clonesWork && tab === 'agents') ? <ClonesLine /> : null}
+            {!data ? null : tab === 'rooms' ? (
+              <Meetings
+                rooms={rooms} saved={snap.sidebar?.rooms} messages={snap.messages || []}
+                agents={specialists} current={currentRoom} unread={unread} detached={detached} ago={ago} act={act}
+              />
+            ) : <>
+              {agents.length || teams.length ? <Floor desks={teams} sifting={Boolean(sift.mood)} above={stopping || clonesWork ? 28 : 0} act={act} /> : <FreeDesk act={act} />}
+              {sift.mood && teams.every(desk => desk.list.every(seat => seat.hidden)) ? (
+                <p className="rail-empty rail-none">
+                  {t('No agents match.')} <button type="button" className="rail-clear" onClick={() => setSift({ open: false, mood: '' })}>{t('Clear')}</button>
+                </p>
+              ) : null}
+            </>}
+          </div>
+        ) : null}
+      </div>{railOpen ? <><Below tab={tab} /><WeekCard /></> : null}{phoneTabs}{railOpen && !week ? <OfferCard /> : null}
       <Profile />
     </>
   );

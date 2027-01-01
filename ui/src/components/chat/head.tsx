@@ -132,13 +132,23 @@ function useFolded() {
 }
 
 export function ChatHead({ title, avatar, badge = '', badgeText = '', sub = '', plan = null, trail = [], working = false, onStop, stopTitle, onProfile, menu, back, pill = null, app = null }: ChatHeadProps) {
-  const windowGroup = useWindowGroup(), meta = useFolded();
+  const windowGroup = useWindowGroup(), meta = useFolded(), { rail, toggle } = usePanes();
   const face = <span className="ch-av">{avatar}{badge ? <span className={`ch-badge${badge === 'think' ? ' think' : ''}`} data-kind={badge} title={badgeText || badgeWord(badge)} aria-label={badgeText || badgeWord(badge)}><i>{ICONS[badge]}</i></span> : null}</span>;
   const groups = [...menu.slice(0, 1), windowGroup, ...menu.slice(1)];
   return (
     <div data-feature="chat-head" className="chat-head" data-working={working || undefined} onMouseDown={dragFromHead}
       onClickCapture={event => { if (justDragged()) { event.preventDefault(); event.stopPropagation(); } }}
       onDoubleClick={event => { if (detachedHere && shell() && !(event.target as Element).closest('button, a, input')) askWindow('maximize'); }}>
+      {detachedHere ? null : (
+        <button type="button" className="pane-toggle" data-pane="rail" aria-pressed={rail}
+          onClick={() => toggle('rail')} aria-label={t('Show or hide the list')} title={t('Show or hide the list (Ctrl+B)')}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <rect className="fill" x="3" y="4" width="6.5" height="16" rx="3" fill="currentColor" stroke="none" opacity=".55" />
+            <path d="M9.5 4v16" />
+          </svg>
+        </button>
+      )}
       <div className="ch-pill ch-left">
         {detachedHere ? null : <button type="button" className="ch-back m-menu" onClick={() => document.querySelector('.chat-shell')?.classList.add('show-rail')} aria-label={t('Back to the list')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>}
         {back ? <button type="button" className="ch-back head-back" onClick={back} aria-label={t('Back')} title={t('Back')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button> : null}

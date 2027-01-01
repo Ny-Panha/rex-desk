@@ -30,6 +30,23 @@
 .fl-menu button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fl-menu small { flex: none; color: var(--muted); font-size: 12px; }
 .fl-hide { display: grid; place-items: center; flex: none; width: 32px; height: 32px; }
+.fl-refresh { display: grid; place-items: center; flex: none; width: 32px; height: 32px; }
+
+/* Inline explorer inside the right Side panel (classic/side.tsx FilesTab). */
+.fl.fl-inline { flex: 1; border-right: 0; background: transparent; }
+.fl.fl-inline .fl-top { cursor: default; padding: 4px 8px 4px 10px; min-height: 40px; }
+.fl.fl-inline .fl-rows { padding: 2px 8px 12px; }
+.fl.fl-inline .fl-menu { right: 0; left: 0; max-width: none; }
+.fl-filter { display: flex; align-items: center; gap: 6px; margin: 0 10px 6px; padding: 0 8px; min-height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--muted); }
+.fl-filter:focus-within { border-color: var(--accent); color: var(--ink); }
+.fl-filter svg { flex: none; }
+.fl-filter input { flex: 1; min-width: 0; height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; }
+.fl-filter input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.fl-filter input::placeholder { color: var(--muted); }
+.fl-filter input::-webkit-search-cancel-button { display: none; }
+.fl-clear { display: grid; place-items: center; flex: none; width: 24px; height: 32px; margin-right: -4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.fl-clear:hover { background: var(--raised); color: var(--ink); }
+:is(.fl-refresh, .fl-clear):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .fl-rows { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 2px 6px 10px; scrollbar-width: thin; }
 .fl-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px 0 calc(6px + var(--d) * 16px); border-radius: 8px; color: var(--ink); font-size: 13px; cursor: pointer; user-select: none; touch-action: pan-y; }

@@ -13,6 +13,7 @@ import { openFile, saveFile, showList, unsavedFile, useFiles } from '../files/wi
 import { FolderIcon, openFolder, useProject, useSnap } from '../files/list';
 import { addRef, dropRef, holdRefs, refPath, refsOf, refTag, setRefs, useRefs, useRefsOf, type Ref } from '../../lib/refs';
 import { SmallPicture } from '../small-picture';
+import { PlusMenu, buildPlusGroups, flatPlusItems, type PlusAction } from './plus-menu';
 
 // A hint, not a card: it never hands off by itself (public/chat-composer.js handoffHintHtml).
 function HandoffHint({ run }: { run?: { id: string; handoffHint?: string } | null }) {
@@ -82,6 +83,18 @@ export type BoxHandle = { read: () => { text: string; files: string[]; uploading
 const THERE_MS = 4000;
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 
+function insertAtCaret(text: string, area: HTMLTextAreaElement | null) {
+  const start = area && Number.isInteger(area.selectionStart) ? area.selectionStart : text.length;
+  const end = area && Number.isInteger(area.selectionEnd) ? area.selectionEnd : start;
+  const left = text.slice(0, start), pad = left.length > 0 && !/\s$/.test(left) ? ' ' : '';
+  return { value: `${left}${pad}@${text.slice(end)}`, next: start + pad.length + 1 };
+}
+
+function nextPick(current: number, down: boolean, count: number) {
+  if (current < 0) return down ? 0 : count - 1;
+  return (current + (down ? 1 : count - 1)) % count;
+}
+
 async function upload(file: File): Promise<Upload> {
   const response = await fetch(`/api/uploads?name=${encodeURIComponent(file.name || 'pasted-file')}`, { method: 'POST', headers: { 'x-rex-desk': '1' }, body: file });
   const body = await response.json().catch(() => ({}));
@@ -108,6 +121,7 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
   const [busy, setBusy] = useState(false);
   const [pick, setPick] = useState(0);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
 
   const inside = useRef({ text, files }); inside.current = { text, files };
   useEffect(() => {
@@ -229,40 +243,46 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     box.current?.focus();
   }
 
-  // The + menu of the classic box: attach, start a room, create an agent, scan for projects, voice settings.
-  // Each opens what it names: the new room box, the new agent steps, or Settings > Projects (the old pages are gone).
+  // The + menu: Add Context (Files, Folder, Project files, Mentions) and collapsible Actions (room, agent, scan, voice).
   // nav.open, not the router hook: the box also draws in the island, outside the router.
   const open = (type: string, id = '') => nav.open?.(type, id);
-  const attach: Command = { name: t('Attach a file or image'), hint: '', run: () => picker.current?.click() };
   // For a folder outside the projects: the computer's own folder window opens, and the agent gets the path, never a copy.
   const attachFolder = async () => {
     const { path } = await api<{ path: string }>('/files/pick-folder', { method: 'POST', data: { title: t('Attach a folder') } }).catch(error => { say((error as Error).message, true); return { path: '' }; });
     if (path) addRef(chatKey, { path, name: path.split(/[\\/]/).filter(Boolean).at(-1) || path, dir: true, project: '', projectName: '' });
     box.current?.focus();
   };
-  const plusItems: Command[] = embedded ? [attach] : [
-    attach,
-    ...(snap && !snap.elsewhere && !away && !phone() ? [{ name: t('Attach a folder'), hint: '', run: attachFolder }] : []),
-    { name: t('Attach from the project'), hint: '', run: () => showList() },
-    { name: t('Start a room'), hint: '', run: () => open('room-new') },
-    { name: t('Create an agent'), hint: '', run: () => open('agent-new') },
-    { name: t('Scan for projects'), hint: '', run: () => open('settings', 'projects') },
-    { name: t('Voice engine and language'), hint: '', run: () => openVoiceSettings() },
-  ];
-  const menu = matches.length ? matches : tagged.length ? tagged : plusOpen ? plusItems : [];
-  const pickMenu = (command: Command) => { if (command.fill) { change(command.fill); setPlusOpen(false); return; } if (!plusOpen && !command.mark) change(''); setPlusOpen(false); void command.run(); };
+  const insertMention = () => {
+    const { value, next } = insertAtCaret(text, box.current);
+    change(value); setCaret(next);
+    requestAnimationFrame(() => { const area = box.current; if (area) { area.focus(); area.selectionStart = area.selectionEnd = next; } });
+  };
+  const plusGroups = buildPlusGroups({
+    embedded, canAttachFolder: Boolean(snap && !snap.elsewhere && !away && !phone()), actionsOpen,
+    onFile: () => picker.current?.click(), onFolder: attachFolder, onProjectFiles: () => showList(), onMention: insertMention,
+    onToggleActions: () => setActionsOpen(was => !was), onRoom: () => open('room-new'), onAgent: () => open('agent-new'),
+    onScan: () => open('settings', 'projects'), onVoice: () => openVoiceSettings(),
+  });
+  const cmdMenu = matches.length ? matches : tagged, showPlus = plusOpen && !cmdMenu.length, plusFlat = showPlus ? flatPlusItems(plusGroups) : [];
+  const menuCount = cmdMenu.length || plusFlat.length;
+  const closePlus = () => { setPlusOpen(false); setActionsOpen(false); };
+  const pickMenu = (command: Command) => { if (command.fill) { change(command.fill); closePlus(); return; } if (!command.mark) change(''); closePlus(); void command.run(); };
+  const pickPlus = (item: PlusAction, fromKey = false) => {
+    if (item.keepOpen) { if (fromKey) setPick(plusGroups.main.length - 1); void item.run(); return; }
+    closePlus(); void item.run();
+  };
   useEffect(() => {
     if (!plusOpen) return;
-    const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.box2')) setPlusOpen(false); };
+    const away = (event: PointerEvent) => { if (!(event.target as Element).closest?.('.box2')) closePlus(); };
     // Escape closes the menu wherever the focus is (the + button too, not only the message box).
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setPlusOpen(false); } };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); closePlus(); } };
     document.addEventListener('pointerdown', away); document.addEventListener('keydown', escape);
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); };
   }, [plusOpen]);
 
   // The file window lies over the chat, so while a file is open the list goes to the browser's top layer, at the same place above the box.
   // On a phone the file is away while the person types.
-  const list = useRef<HTMLDivElement>(null), fileOpen = useFiles(state => state.shown), menuOpen = menu.length > 0;
+  const list = useRef<HTMLDivElement>(null), fileOpen = useFiles(state => state.shown && !state.docked), menuOpen = menuCount > 0;
   useLayoutEffect(() => {
     const pop = list.current, host = pop?.closest('.box2'); if (!pop || !host || !fileOpen || phone() || !pop.showPopover) return;
     const place = () => {
@@ -274,19 +294,19 @@ export function Composer({ chatKey, placeholder, disabled = false, commands, onS
     const watch = new ResizeObserver(place); watch.observe(host); watch.observe(document.body);
     return () => { watch.disconnect(); pop.removeAttribute('popover'); pop.removeAttribute('style'); };
   }, [menuOpen, fileOpen]);
-  const menuHost = <div id={embedded ? undefined : 'menu'} className={embedded ? 'menu-host' : undefined}>{menu.length ? <div ref={list} className="menu" role="listbox">{menu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : null}</div>;
-  const plusButton = <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} title={t('Add')} onClick={() => { setPick(0); setPlusOpen(!plusOpen); }}>{ICON.plus}</button>;
+  const menuHost = <div id={embedded ? undefined : 'menu'} className={embedded ? 'menu-host' : undefined}>{cmdMenu.length ? <div ref={list} className="menu" role="listbox">{cmdMenu.map((command, index) => <button key={command.name} type="button" role="option" className={index === pick ? 'on' : ''} onMouseDown={event => event.preventDefault()} onClick={() => pickMenu(command)}><strong>{command.mark ?? '/'}{command.name}</strong>{command.hint ? <small>{command.hint}</small> : null}</button>)}</div> : showPlus ? <PlusMenu menuRef={list} groups={plusGroups} pick={pick} onPick={pickPlus} /> : null}</div>;
+  const plusButton = <button type="button" className="icon-btn" data-action="plus" aria-label={t('Add')} aria-expanded={plusOpen} aria-haspopup="menu" title={t('Add')} onClick={() => { setPick(-1); if (plusOpen) closePlus(); else setPlusOpen(true); }}>{ICON.plus}</button>;
   const field = <textarea ref={box} id={embedded ? undefined : 'draft'} rows={1} value={text} placeholder={hint || placeholder} disabled={disabled}
     onChange={event => { change(event.target.value); setCaret(event.target.selectionStart); }}
     onSelect={event => setCaret(event.currentTarget.selectionStart)}
     onPaste={event => { const pasted = Array.from(event.clipboardData.files); if (pasted.length) { event.preventDefault(); void add(pasted); } }}
     onKeyDown={event => {
       onKey?.(event); if (event.defaultPrevented) return;
-      if (tagged.length && (event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) { event.preventDefault(); pickMenu(menu[Math.min(pick, menu.length - 1)]); return; }
+      if (tagged.length && (event.key === 'Enter' || event.key === 'Tab') && !event.nativeEvent.isComposing) { event.preventDefault(); pickMenu(cmdMenu[Math.min(pick, cmdMenu.length - 1)]); return; }
       if (tagged.length && event.key === 'Escape') { event.preventDefault(); setCaret(0); return; }
-      if (menu.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => (current + (event.key === 'ArrowDown' ? 1 : menu.length - 1)) % menu.length); return; }
-      if (plusOpen && event.key === 'Escape') { event.preventDefault(); setPlusOpen(false); return; }
-      if (plusOpen && event.key === 'Enter') { event.preventDefault(); pickMenu(menu[Math.min(pick, menu.length - 1)]); return; }
+      if (menuCount && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); setPick(current => nextPick(current, event.key === 'ArrowDown', menuCount)); return; }
+      if (showPlus && event.key === 'Escape') { event.preventDefault(); closePlus(); return; }
+      if (showPlus && event.key === 'Enter') { event.preventDefault(); pickPlus(plusFlat[Math.max(0, Math.min(pick, plusFlat.length - 1))], true); return; }
       if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
     }} />;
   const voiceAndSend = <><MicButton onStart={live.onStart} onLive={live.onLive} onText={spoken} disabled={busy || disabled} />

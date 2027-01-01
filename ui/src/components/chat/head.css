@@ -12,6 +12,7 @@
 .stage-main.float>.float-top #members>.members{margin:0 auto 6px;width:fit-content;max-width:calc(100% - 24px);padding:4px 6px;border-radius:999px}
 
 .chat-head{display:flex;align-items:center;gap:8px;padding:12px 16px;min-width:0}
+.chat-head>.pane-toggle{width:40px;height:40px;border-radius:999px}
 .chat-head .ch-grow{flex:1}
 .ch-pill{display:flex;align-items:center;min-width:0;border-radius:999px}
 .ch-left{position:relative;gap:8px;padding:6px 16px 6px 8px;min-height:44px;flex:0 1 auto}

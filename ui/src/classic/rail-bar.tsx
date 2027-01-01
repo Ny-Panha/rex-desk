@@ -16,16 +16,63 @@ function step(event: KeyboardEvent, count: number, at: number) {
   event.preventDefault(); return (next + count) % count;
 }
 
+/** Shared liquid-glass sliding drop used by both Places and Dock. */
+function useSlideDrop(at: number) {
+  const drop = useRef<HTMLElement>(null), was = useRef<{ at: number; middle: number; wide: number } | null>(null);
+  // The drop lies in the column of its button, so it is as wide as that button needs. Sent on before it arrived, it goes on from where it is. With no place to rest it fades where it was.
+  useLayoutEffect(() => {
+    const node = drop.current, from = was.current; if (!node || from?.at === at) return;
+    const wide = node.offsetWidth, middle = node.offsetLeft + wide / 2, now = new DOMMatrix(getComputedStyle(node).transform);
+    was.current = at < 0 ? null : { at, middle, wide }; if (at < 0 || still()) return;
+    if (from) slide(node, (from.middle + now.e * from.wide / wide - middle) / wide * 100, 0, [1 + Math.min(0.6, Math.abs(at - from.at) * 0.3), 0.84], 380, from.wide / wide * now.a);
+    else node.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: SOFT });
+  }, [at]);
+  return drop;
+}
+
 type Place = { type: string; icon: ReactNode; name: string; count?: number; warn?: boolean; hint?: string };
-/** The four places on one sheet of glass. Search is not a page: it opens the Ctrl+K box (components/palette.tsx). */
+/** The four places on one sheet of glass, with the same sliding drop as Dock. Search opens Ctrl+K (components/palette.tsx). */
 export function Places({ places, path, act }: { places: Place[]; path: string; act: Act }) {
-  return <nav className="places rail-glass" aria-label={t('Places')}>
-    {places.map(({ type, icon, name, count = 0, warn = false, hint = '' }) => {
-      const active = path === `/${type}`, label = [name, hint].filter(Boolean).join(' · ');
-      return <button key={type} type="button" className={`place${active ? ' active' : ''}${warn && count ? ' ask' : ''}`} onClick={() => act.open(type)} data-spot={type === 'inbox' ? 'inbox' : undefined} aria-current={active ? 'page' : undefined} title={label} aria-label={count ? `${label}, ${count}` : label}>{icon}<span>{name}</span>{count ? <b>{count > 99 ? '99+' : count}</b> : null}</button>;
-    })}
-    <button type="button" className="place" data-palette-open title={t`Search or jump to anything (${isMac() ? '⌘ K' : t('Ctrl K')})`} aria-label={t('Search')}>{RAIL.search}<span>{t('Search')}</span></button>
-  </nav>;
+  const [point, setPoint] = useState({ at: 0, on: false }), home = places.findIndex(place => path === `/${place.type}`);
+  const at = point.on ? point.at : home, drop = useSlideDrop(at), row = useRef<HTMLElement>(null), total = places.length + 1;
+  useEffect(() => {
+    const el = row.current; if (!el) return;
+    const leave = () => setPoint(now => ({ ...now, on: false }));
+    const out = (event: FocusEvent) => { if (!el.contains(event.relatedTarget as Node | null)) leave(); };
+    el.addEventListener('pointerleave', leave); el.addEventListener('focusout', out);
+    return () => { el.removeEventListener('pointerleave', leave); el.removeEventListener('focusout', out); };
+  }, []);
+  const column = (at < 0 ? point.at : at) + 1, button = (index: number) => row.current?.querySelectorAll<HTMLElement>('.place')[index];
+  const onKey = (event: KeyboardEvent<HTMLButtonElement>, atNow: number) => {
+    const next = step(event, total, atNow);
+    if (next >= 0) button(next)?.focus();
+  };
+  const searchAt = places.length, searchHint = t`Search or jump to anything (${isMac() ? '⌘ K' : t('Ctrl K')})`;
+  return (
+    <nav ref={row} className="places rail-glass" aria-label={t('Places')}>
+      <i ref={drop} className="drop" style={{ opacity: at < 0 ? 0 : 1, gridColumn: `${column} / ${column + 1}` }} aria-hidden="true" />
+      {places.map(({ type, icon, name, count = 0, warn = false, hint = '' }, index) => {
+        const active = path === `/${type}`, label = [name, hint].filter(Boolean).join(' · ');
+        return (
+          <button
+            key={type} type="button"
+            className={`place${active ? ' active' : ''}${index === at ? ' up' : ''}${warn && count ? ' ask' : ''}`}
+            onClick={() => act.open(type)}
+            onKeyDown={event => onKey(event, index)}
+            onPointerEnter={() => setPoint({ at: index, on: true })} onFocus={() => setPoint({ at: index, on: true })}
+            data-spot={type === 'inbox' ? 'inbox' : undefined} aria-current={active ? 'page' : undefined}
+            title={label} aria-label={count ? `${label}, ${count}` : label}
+          >{icon}<span>{name}</span>{count ? <b>{count > 99 ? '99+' : count}</b> : null}</button>
+        );
+      })}
+      <button
+        type="button" className={`place${searchAt === at ? ' up' : ''}`} data-palette-open
+        onKeyDown={event => onKey(event, searchAt)}
+        onPointerEnter={() => setPoint({ at: searchAt, on: true })} onFocus={() => setPoint({ at: searchAt, on: true })}
+        title={searchHint} aria-label={t('Search')}
+      >{RAIL.search}<span>{t('Search')}</span></button>
+    </nav>
+  );
 }
 
 export type Tab = 'agents' | 'rooms';
@@ -109,14 +156,7 @@ export type Tool = { type: string; name: string; word: string; hint: string; ico
 /** The bottom row: a word under every picture, and a drop of glass that runs to the one you point at and rests on the open page. */
 export function Dock({ tools, path, act }: { tools: Tool[]; path: string; act: Act }) {
   const [point, setPoint] = useState({ at: 0, on: false }), home = tools.findIndex(tool => path === `/${tool.type}`), at = point.on ? point.at : home, away = () => setPoint(now => ({ ...now, on: false }));
-  const drop = useRef<HTMLElement>(null), was = useRef<{ at: number; middle: number; wide: number } | null>(null), row = useRef<HTMLDivElement>(null);
-  // The drop lies in the column of its word, so it is as wide as that word needs. Sent on before it arrived, it goes on from where it is. With no place to rest it fades where it was.
-  useLayoutEffect(() => {
-    const node = drop.current, from = was.current; if (!node || from?.at === at) return;
-    const wide = node.offsetWidth, middle = node.offsetLeft + wide / 2, now = new DOMMatrix(getComputedStyle(node).transform); was.current = at < 0 ? null : { at, middle, wide }; if (at < 0 || still()) return;
-    if (from) slide(node, (from.middle + now.e * from.wide / wide - middle) / wide * 100, 0, [1 + Math.min(0.6, Math.abs(at - from.at) * 0.3), 0.84], 380, from.wide / wide * now.a);
-    else node.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: SOFT });
-  }, [at]);
+  const drop = useSlideDrop(at), row = useRef<HTMLDivElement>(null);
   // Both ends: a loose end of a floating child is the edge of the row, not of its column.
   const column = (at < 0 ? point.at : at) + 1, button = (index: number) => row.current?.querySelectorAll<HTMLElement>('.tool')[index];
   return <div ref={row} className="rail-tools rail-glass" role="toolbar" aria-label={t('Tools')} onPointerLeave={away} onBlur={away}

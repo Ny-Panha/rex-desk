@@ -45,7 +45,7 @@ function focusComposer(began = performance.now(), placed = 0, mine = ++turn) {
   // The Ctrl+K box is closing after it opened this chat: wait for it to go.
   const waiting = Boolean(now?.isConnected && now.closest('.cp-back'));
   // The chat row just clicked may hand over; after the cursor is placed, only an emptied focus or a swapped box is taken back.
-  const free = !waiting && (!now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer' : '#rail, #composer')));
+  const free = !waiting && (!now || now === document.body || !now.isConnected || Boolean(now.closest(placed ? '#composer' : '#rail, .win-bar, #composer')));
   const at = performance.now(), next = () => focusComposer(began, placed, mine);
   if (box && now === box) placed ||= at;
   else if (box && !box.disabled && free) { box.focus({ preventScroll: true }); placed ||= at; }
@@ -78,12 +78,13 @@ function onKey(event: KeyboardEvent) {
   // The cursor in the message box from anywhere; a page with no box (Tasks, Settings) goes back to the last chat first.
   if (mod && event.code === 'Space' && (isMac() ? event.shiftKey && !event.altKey : event.altKey && !event.shiftKey)) {
     event.preventDefault();
-    const box = composer();
+    const here = location.hash.replace(/^#/, '').split('?')[0];
+    const box = CHAT_PATH.test(here) ? composer() : null;
     if (box) { box.focus({ preventScroll: true }); return; }
     // No chat opened yet (the app started on Tasks): Rex Agent's chat.
     const to = state.now || '/chat', key = state.now ? state.nowKey : 'main:';
     if (!detachedHere && key && isDetached(key)) { detach(key); channel?.postMessage({ focus: key }); return; }
-    if (location.hash.replace(/^#/, '').split('?')[0] !== to) location.hash = `#${to}`;
+    if (here !== to) location.hash = `#${to}`;
     focusComposer();
     return;
   }

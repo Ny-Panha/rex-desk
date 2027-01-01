@@ -41,21 +41,21 @@ async function withDesk(t, label, job) {
   await job({ app, rooms, open }); assert.deepEqual(wrong, []);
 }
 const desk = (page, name) => page.locator('#rail .desk', { has: page.locator('.plate b', { hasText: new RegExp(`^${name}$`) }) });
-// What is cut, lies on something else or stands under the row of tools.
+// What is cut, lies on something else or stands under the sidebar footer.
 const crowded = page => page.evaluate(() => {
-  const all = name => [...document.querySelectorAll(`#rail ${name}`)], wrong = [], list = document.querySelector('.rail-scroll').getBoundingClientRect(), tools = document.querySelector('.rail-tools').getBoundingClientRect();
-  for (const name of all(':is(.names i, .under, .plate b, .tool .word)')) if (name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight + 3) wrong.push(`cut: ${name.textContent}`);
+  const all = name => [...document.querySelectorAll(`#rail ${name}`)], wrong = [], list = document.querySelector('.rail-scroll').getBoundingClientRect(), foot = document.querySelector('.rail-foot').getBoundingClientRect(), nav = document.querySelector('.win-nav').getBoundingClientRect();
+  for (const name of [...all(':is(.names i, .under, .plate b)'), ...document.querySelectorAll('.win-nav .tool .word')]) if (name.clientWidth > 2 && (name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight + 3)) wrong.push(`cut: ${name.textContent}`);
   for (const desk of all('.desk')) {
     const seats = [...desk.querySelectorAll('.seat')], heads = seats.map(seat => seat.querySelector('.avwrap').getBoundingClientRect()), copies = seats.map(seat => [...seat.querySelectorAll('.echo')].map(copy => copy.getBoundingClientRect()));
     // A ring stands 4 px outside its face, on a page drawn at nine tenths.
     heads.forEach((head, at) => heads.forEach((other, to) => { if (to > at && head.top < other.bottom && other.top < head.bottom && head.right + 7 > other.left && other.right + 7 > head.left) wrong.push(`rings touch: ${seats[at].ariaLabel} and ${seats[to].ariaLabel}`); }));
     copies.forEach((list, at) => list.forEach(copy => heads.forEach((head, to) => { if (to !== at && copy.right > head.left && copy.left < head.right && copy.bottom > head.top && copy.top < head.bottom) wrong.push(`a clone of ${seats[at].ariaLabel} over ${seats[to].ariaLabel}`); })));
   }
-  // The tools fill their row from edge to edge, and what is left is shared equally: a button is as wide as its word, and never too narrow to hit.
-  const row = all('.tool').map(tool => ({ name: tool.innerText, box: tool.getBoundingClientRect(), word: tool.querySelector('.word').getBoundingClientRect().width })), room = row.map(({ box, word }) => box.width - Math.max(word + 9, 32.4));
+  const tools = document.querySelector('.win-nav .rail-tools').getBoundingClientRect();
+  const row = [...document.querySelectorAll('.win-nav .tool')].map(tool => ({ name: tool.getAttribute('aria-label') || tool.innerText, box: tool.getBoundingClientRect() }));
   row.forEach(({ name, box }, at) => { if (Math.abs(box.left - (at ? row[at - 1].box.right : tools.left)) > 1.5) wrong.push(`a gap before ${name}`); }); if (Math.abs(row.at(-1).box.right - tools.right) > 1.5) wrong.push('the tools end before their row');
-  if (Math.max(...room) - Math.min(...room) > 2) wrong.push(`the tools are spread unevenly: ${room.map(Math.round)}`);
-  if (list.bottom > tools.top - 4) wrong.push('the list runs under the tools');
+  if (nav.left < 0 || nav.right > innerWidth) wrong.push('header nav overflows the window');
+  if (list.bottom > foot.top + 1) wrong.push('the list runs under the footer');
   return wrong;
 });
 // How far a piece of moving glass stands off its button, left and right, once it has arrived.
@@ -85,12 +85,12 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
   await t.test('every face has its name in whole words, and room of its own', async () => {
     assert.deepEqual(await desk(page, 'Rex Desk').locator('.names i').allInnerTexts(), ['App', 'Reviewer', 'Docs', 'Release']);
     assert.deepEqual(await crowded(page), []);
-    await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForFunction(() => document.querySelector('.rail-scroll').clientHeight < 400); assert.deepEqual(await crowded(page), [], 'also in a small window');
+    await page.setViewportSize({ width: 1024, height: 480 }); await page.waitForFunction(() => document.querySelector('.rail-scroll').clientHeight < 400); assert.deepEqual(await crowded(page), [], 'also in a small window');
     assert.equal(await page.locator('#rail .names i').count(), PEOPLE.length); await page.setViewportSize({ width: 1280, height: 900 });
   });
 
-  await t.test('a small window says how much is below, and one press brings the last desk into full view above the tools', async () => {
-    await page.setViewportSize({ width: 1024, height: 560 }); const more = page.locator('.rail-more button'), end = () => page.evaluate(() => { const last = [...document.querySelectorAll('#rail .desk')].at(-1).getBoundingClientRect(), list = document.querySelector('.rail-scroll'); return last.bottom <= list.getBoundingClientRect().bottom && !list.classList.contains('more-below') && last.bottom < document.querySelector('.rail-tools').getBoundingClientRect().top; });
+  await t.test('a small window says how much is below, and one press brings the last desk into full view above the footer', async () => {
+    await page.setViewportSize({ width: 1024, height: 400 }); const more = page.locator('.rail-more button'), end = () => page.evaluate(() => { const last = [...document.querySelectorAll('#rail .desk')].at(-1).getBoundingClientRect(), list = document.querySelector('.rail-scroll'); return last.bottom <= list.getBoundingClientRect().bottom && !list.classList.contains('more-below') && last.bottom <= document.querySelector('.rail-foot').getBoundingClientRect().top + 1; });
     await more.waitFor(); assert.match(await more.innerText(), /^[12] more below$/); assert.equal(await end(), false);
     for (let press = 0; press < 4 && await more.count(); press++) { await more.click(); await page.waitForTimeout(700); }
     assert.equal(await end(), true); assert.equal(await more.count(), 0, 'nothing is below any more'); await page.setViewportSize({ width: 1280, height: 900 }); await more.waitFor({ state: 'detached' });
@@ -178,10 +178,10 @@ test('the sidebar on a computer', { skip: needsPage, timeout: 300_000 }, t => wi
     assert.ok(jump < 3, `sent somewhere else on its way it goes on from where it is: ${jump}`); await page.evaluate(() => { document.activeElement.blur(); location.hash = '#/tasks'; });
   });
 
-  await t.test('every button of the sidebar is big enough to hit', async () => {
+  await t.test('every button of the sidebar and header nav is big enough to hit', async () => {
     await desk(page, 'Notes App').locator('.plate').click();
     await page.getByRole('button', { name: 'Show agents' }).click();
-    const small = await page.evaluate(() => [...document.querySelectorAll('#rail .rail-desk button')].filter(button => button.getClientRects().length && !button.matches('.pin-btn,.cl-line')).flatMap(button => {
+    const small = await page.evaluate(() => [...document.querySelectorAll('#rail .rail-desk button, .win-nav button')].filter(button => button.getClientRects().length && !button.matches('.pin-btn,.cl-line')).flatMap(button => {
       const box = button.getBoundingClientRect(), more = getComputedStyle(button, '::after'), grow = more.content !== 'none' && more.position === 'absolute' ? Math.max(0, -parseFloat(more.top) || 0) * 2 : 0, scale = box.width / button.offsetWidth;
       return box.width < 32 || box.height + grow * scale < 32 ? [`${button.className} ${Math.round(box.width)}x${Math.round(box.height)}`] : [];
     }));

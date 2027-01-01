@@ -15,6 +15,7 @@ import { useUi } from '../lib/ui-store';
 import { useTaskUi } from '../lib/task-store';
 import '../lib/downloads';
 import { ListEdge } from '../classic/edge';
+import { HeaderNav } from '../classic/header-nav';
 import { Rail } from '../classic/rail';
 import { usePaneKeys, usePanes } from '../classic/panes';
 import { LeadButtons } from '../classic/stage';
@@ -107,10 +108,16 @@ function SignedIn({ children, path }: { path: string; children?: React.ReactNode
     const ask = useTaskUi.getState();
     openInMain(path === '/inbox' && ask.nyOpen && ask.picked ? `${path}?id=${encodeURIComponent(ask.picked)}` : path); location.replace(`#${homePath}`);
   }, [path]);
+  const bar = winBarKind();
+  const webBar = !detachedHere && !bar && !document.documentElement.classList.contains('embed');
+  useEffect(() => {
+    document.documentElement.classList.toggle('has-web-bar', webBar);
+    return () => { document.documentElement.classList.remove('has-web-bar'); };
+  }, [webBar]);
   return (
     <>
-      {detachedHere ? <DetachedFrame chat={chat} /> : <><WinBar /><RailEdge /></>}
-      {winBarKind() ? null : <NoteBar />}
+      {detachedHere ? <DetachedFrame chat={chat} /> : <>{bar ? <WinBar /> : <WebBar />}<RailEdge /></>}
+      {bar ? null : <NoteBar />}
       <div className={`chat-shell${listFirst ? ' show-rail' : ''}`}>
         {detachedHere ? null : <aside data-feature="rail" data-spot="list" className="rail" id="rail"><Rail /></aside>}
         {detachedHere ? null : <ListEdge />}
@@ -142,30 +149,44 @@ const shell = () => (window as unknown as { __REX_SHELL?: string }).__REX_SHELL 
 const askWindow = (action: string) => { window.open(`https://rexdesk.window/${action}`, '_blank'); };
 if (shell()) document.documentElement.classList.add(`shell-${shell()}`);
 function dragWindow(event: React.MouseEvent) {
-  if (!shell() || (event.target as Element).closest('button, a, input, [data-solid-box]')) return;
+  if (!shell() || (event.target as Element).closest('button, a, input, [data-solid-box], .win-nav')) return;
   dragOnMove(event);
 }
 const winBarKind = () => { const kind = document.documentElement.classList.contains('embed') ? '' : shell(); return kind === 'windows' || kind === 'macos' ? kind : ''; };
-// The middle of the window bar: a slot of its own for the Needs you pill and the cloud sync note, so neither covers a button, then a waiting update and the bell.
-function WinMiddle() {
+// The right controls of the top bar: waiting update, working count and the notifications bell.
+function WinActions() {
   const { data: snap } = useSnapshot();
-  const slot = useRef<HTMLSpanElement>(null);
-  // The pill is drawn outside React (classic/island.tsx); whichever comes first, it lands in this slot and goes back to the page when the bar goes.
-  useLayoutEffect(() => {
-    const box = slot.current, dock = document.querySelector('.island-dock');
-    if (box && dock) box.append(dock);
-    return () => { if (dock && dock.parentNode === box) document.body.append(dock); };
-  }, []);
   const unread = snap?.notices?.unread || 0, update = (snap as any)?.update; // eslint-disable-line @typescript-eslint/no-explicit-any
   useSyncExternalStore(watchCard, cardState);
   const deferred = updateDeferred(update);
   const working = workingCount(snap);
   return <>
-    <span className="win-slot" ref={slot}><SyncNote /></span><span className="win-fill" />
     <button type="button" className="win-update" onClick={updateShow} hidden={!deferred} title={deferred ? t`Rex Desk ${deferred} is ${update?.ready ? 'ready to install' : 'downloading'}` : ''}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg><span>{t('Update')}</span></button>
     <button type="button" className="win-working" hidden={!working} aria-haspopup="menu" aria-expanded="false" title={t('Agents working right now')}><i /><span>{t`${working} working`}</span></button>
     <button type="button" className="win-bell tile" data-action="nt-panel" onClick={toggleNotices} aria-label={t('Notifications')} title={t('Notifications')}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg><b hidden={!unread}>{unread > 99 ? '99+' : unread}</b>{unread ? null : <NewsDot />}</button>
   </>;
+}
+// The slot for the Needs you pill and cloud sync note. Drawn outside React (classic/island.tsx), it lands here and returns to the page when the bar goes.
+function WinSlot() {
+  const slot = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const box = slot.current, dock = document.querySelector('.island-dock');
+    if (box && dock) box.append(dock);
+    return () => { if (dock && dock.parentNode === box) document.body.append(dock); };
+  }, []);
+  return <span className="win-slot" ref={slot}><SyncNote /></span>;
+}
+function WebBar() {
+  if (winBarKind() || detachedHere || document.documentElement.classList.contains('embed')) return null;
+  return (
+    <header className="win-bar web" aria-label={t('Window')}>
+      <div className="win-left">
+        <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b className="win-name">{t('Rex Desk')}</b></span>
+      </div>
+      <HeaderNav />
+      <div className="win-right"><WinActions /></div>
+    </header>
+  );
 }
 // bare: the sign-in page's bar, with no desk to read (the classic win-bar.js default middle).
 export function WinBar({ bare = false }: { bare?: boolean }) {
@@ -173,15 +194,22 @@ export function WinBar({ bare = false }: { bare?: boolean }) {
   if (!kind) return null;
   document.documentElement.classList.add('has-win-bar', `shell-${kind}`);
   return (
-    <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button')) askWindow('maximize'); }}>
-      <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b className="win-name">{t('Rex Desk')}</b></span>{bare ? <div className="win-notes"><NoteSlot /></div> : <BarNotes />}<span className="win-fill" />
-      {bare ? null : <><WinMiddle /><TopPin className="win-btn" /></>}
-      {kind === 'windows' ? <>
-        <SolidSlider compact />
-        <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
-        <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
-        <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (Rex Desk keeps running in the tray)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
-      </> : null}
+    <div className={`win-bar ${kind}`} role="toolbar" aria-label={t('Window')} onMouseDown={dragWindow} onDoubleClick={event => { if (!(event.target as Element).closest('button, .win-nav')) askWindow('maximize'); }}>
+      <div className="win-left">
+        <span className="win-brand"><img src="/favicon.svg" alt="" width="20" height="20" /><b className="win-name">{t('Rex Desk')}</b></span>
+        {bare ? <div className="win-notes"><NoteSlot /></div> : <BarNotes />}
+      </div>
+      {bare ? null : <HeaderNav />}
+      <div className="win-right">
+        {bare ? null : <><WinActions /><TopPin className="win-btn" /></>}
+        {kind === 'windows' ? <>
+          <SolidSlider compact />
+          <button type="button" className="win-btn" onClick={() => askWindow('minimize')} aria-label={t('Minimize')} title={t('Minimize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 6.5h8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+          <button type="button" className="win-btn" onClick={() => askWindow('maximize')} aria-label={t('Maximize or restore')} title={t('Maximize')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1.8" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg></button>
+          <button type="button" className="win-btn close" onClick={() => askWindow('close')} aria-label={t('Close')} title={t('Close (Rex Desk keeps running in the tray)')}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button>
+        </> : null}
+      </div>
+      {bare ? null : <WinSlot />}
     </div>
   );
 }

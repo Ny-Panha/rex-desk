@@ -14,6 +14,8 @@ import { queryClient } from '../../lib/query';
 import { homeOf, useRefs, useRefsOf, type Ref } from '../../lib/refs';
 import type { Snapshot } from '../../lib/types';
 import { PanelIcon, ProjectList, setList, toggleRef, useList, useProject, within } from './list';
+import { clearDocs, docDirty, DocEditor, dropDoc, saveDocDraft } from './doc-editor';
+import { usePanes } from '../../classic/panes';
 
 export type FileKind = 'text' | 'markdown' | 'html' | 'csv' | 'image' | 'video' | 'audio' | 'pdf' | 'sheet' | 'doc' | 'binary' | string;
 export type FileInfo = { path: string; name: string; kind: FileKind; size: number; mtime: number; text?: string; editable?: boolean; formattable?: boolean; ext?: string; line?: number; endLine?: number };
@@ -22,16 +24,18 @@ type Book = { sheets: { name: string; rows: string[][]; more?: boolean }[] };
 type Tab = FileInfo & { saved: string; view: Mode; line: number; endLine: number; page: string; sheet: number; book?: Book; bookError?: string };
 export type Pic = { src: string; alt?: string };
 export type Place = 'side' | 'right' | 'left' | 'top' | 'center' | 'corner' | 'big';
-export type OpenOptions = { line?: number; endLine?: number; run?: string; room?: string; view?: Mode | ''; front?: boolean };
+export type OpenOptions = { line?: number; endLine?: number; run?: string; room?: string; view?: Mode | ''; front?: boolean; docked?: boolean };
 
 // second: the tab in the other pane when split (-1: one pane); focusRight: the active tab is in the right pane; rev: bumps on every edit.
 type Store = {
-  tabs: Tab[]; active: number; second: number; focusRight: boolean; shown: boolean; big: boolean; rev: number;
+  tabs: Tab[]; active: number; second: number; focusRight: boolean; shown: boolean; big: boolean; docked: boolean; dockHost: HTMLDivElement | null; rev: number;
   image: { list: Pic[]; index: number } | null; page: { src: string; title: string } | null;
 };
-export const useFiles = create<Store>(() => ({ tabs: [], active: -1, second: -1, focusRight: false, shown: false, big: false, rev: 0, image: null, page: null }));
+export const useFiles = create<Store>(() => ({ tabs: [], active: -1, second: -1, focusRight: false, shown: false, big: false, docked: false, dockHost: null, rev: 0, image: null, page: null }));
 const st = () => useFiles.getState();
 const put = (patch: Partial<Store>) => useFiles.setState(patch);
+export const setDockHost = (dockHost: HTMLDivElement | null) => { if (st().dockHost !== dockHost) put({ dockHost }); };
+const canDockNow = () => !alone && !detachedHere && !phone() && innerWidth >= 901 && Boolean(st().dockHost);
 const redraw = () => put({ tabs: [...st().tabs], rev: st().rev + 1 });
 const toast = (text: string, bad = false) => useUi.getState().say(text, bad);
 
@@ -48,7 +52,11 @@ const PREVIEW = new Set(['markdown', 'html', 'csv']);
 // Every window of the app shares this storage, so a chat in a window of its own keeps its own list of files, and its own place for them.
 const SAVED = detachedHere ? `rex-desk-files:${homePath}` : 'rex-desk-files', GEO = detachedHere ? 'rex-desk-files-geo-chat' : 'rex-desk-files-geo', DODGE = 'rex-desk-files-dodge';
 
-const dirty = (tab: Tab) => { const cm = editors.get(tab.path)?.cm; return Boolean(cm && tab.editable && cm.getValue() !== tab.saved); };
+const dirty = (tab: Tab) => {
+  if (tab.kind === 'doc') return docDirty(tab.path);
+  const cm = editors.get(tab.path)?.cm;
+  return Boolean(cm && tab.editable && cm.getValue() !== tab.saved);
+};
 // The desktop app asks each of its windows before it loads the desk anew (LOOK in desktop/src-tauri/src/door.rs): "+" and the name of a file with text nobody saved.
 if (typeof window !== 'undefined') (window as unknown as { rexUnsaved?: () => string }).rexUnsaved = () => { const tab = st().tabs.find(dirty); return tab ? `+${encodeURIComponent(shortName(tab.name)).replaceAll("'", '%27')}` : ''; };
 const textOf = (tab: Tab) => editors.get(tab.path)?.cm?.getValue() ?? tab.text ?? '';
@@ -91,18 +99,33 @@ function popFront() {
   try { if (popWindow && !popWindow.closed) popWindow.focus(); } catch { /* another app's window */ }
 }
 
+function applyOpenDock(docked?: boolean) {
+  const wantDock = docked === undefined ? st().docked && canDockNow() : docked && canDockNow();
+  if (!wantDock) { put({ shown: true, ...(docked === false ? { docked: false } : {}) }); return; }
+  dodged = null;
+  if (innerWidth < 1560 && usePanes.getState().rail) usePanes.getState().toggle('rail');
+  put({ shown: true, docked: true, big: false });
+}
+function upsertTab(info: FileInfo, input: string, view: Mode | '', line: number, endLine: number) {
+  const { tabs } = st(), page = /^\/artifacts\//.test(input) ? input : '';
+  let index = tabs.findIndex(tab => tab.path === info.path);
+  if (index < 0) { tabs.push(asTab(info, view, page)); index = tabs.length - 1; }
+  else if (view) tabs[index].view = view;
+  const tab = tabs[index];
+  tab.line = line || info.line || 0;
+  tab.endLine = (line ? endLine : info.endLine) || 0;
+  if (tab.line && tab.view === 'preview' && !page) tab.view = 'code';
+  return index;
+}
+
 // A file the person clicked also brings the popped-out window to the front (front); one an agent opens never takes the keyboard from them.
-export async function openFile(input: string, { line = 0, endLine = 0, run = '', room = '', view = '', front = true }: OpenOptions = {}) {
+export async function openFile(input: string, { line = 0, endLine = 0, run = '', room = '', view = '', front = true, docked }: OpenOptions = {}) {
   if (popped()) { channel!.postMessage({ type: 'open', path: input, options: { line, endLine, run, room, view, front } }); if (front) popFront(); return; }
   try {
-    const info = await api<FileInfo>(`/files/open?path=${encodeURIComponent(input)}${run ? `&run=${encodeURIComponent(run)}` : ''}${room ? `&room=${encodeURIComponent(room)}` : ''}`);
-    const { tabs } = st(), page = /^\/artifacts\//.test(input) ? input : '';
-    let index = tabs.findIndex(tab => tab.path === info.path);
-    if (index < 0) { tabs.push(asTab(info, view, page)); index = tabs.length - 1; }
-    else if (view) tabs[index].view = view;
-    const tab = tabs[index]; tab.line = line || info.line || 0; tab.endLine = (line ? endLine : info.endLine) || 0;
-    if (tab.line && tab.view === 'preview' && !page) tab.view = 'code';
-    show(index); put({ shown: true }); useList.setState({ cover: false }); remember(); redraw();
+    const query = `/files/open?path=${encodeURIComponent(input)}${run ? `&run=${encodeURIComponent(run)}` : ''}${room ? `&room=${encodeURIComponent(room)}` : ''}`;
+    const info = await api<FileInfo>(query);
+    show(upsertTab(info, input, view, line, endLine));
+    applyOpenDock(docked); useList.setState({ cover: false }); remember(); redraw();
   } catch (error) { toast((error as Error).message, true); }
 }
 export const openImage = (src: string, list: Pic[] = []) => {
@@ -125,6 +148,7 @@ async function closeTab(index: number) {
   // Other tabs may have opened or closed while the box was up, so find this tab again.
   const tabs = st().tabs; index = tabs.indexOf(first); if (index < 0) return;
   editors.delete(first.path);
+  dropDoc(first.path);
   let { active, second, focusRight, shown } = st();
   tabs.splice(index, 1);
   if (index === active && second >= 0) { active = second; second = -1; focusRight = false; }
@@ -132,14 +156,28 @@ async function closeTab(index: number) {
   if (second > index) second -= 1;
   if (active > index) active -= 1;
   if (active >= tabs.length) active = tabs.length - 1;
-  if (!tabs.length && !listed()) { shown = false; if (alone) { window.close(); return; } }
-  put({ active, second, focusRight, shown }); remember(); redraw();
+  if (!tabs.length && (!listed() || st().docked)) { shown = false; if (alone) { window.close(); return; } }
+  put({ active, second, focusRight, shown, ...(tabs.length ? {} : { docked: false }) }); remember(); redraw();
 }
-function clearAll() { editors.clear(); useList.setState({ cover: false }); put({ tabs: [], active: -1, second: -1, focusRight: false, shown: false }); remember(); }
+function clearAll() { editors.clear(); clearDocs(); useList.setState({ cover: false }); put({ tabs: [], active: -1, second: -1, focusRight: false, shown: false, docked: false }); remember(); }
 
 export const unsavedFile = (path: string) => st().tabs.some(tab => tab.path === path && dirty(tab));
 export async function saveFile(path: string) { const tab = st().tabs.find(item => item.path === path); if (tab) await save(tab); }
 async function save(tab: Tab, force = false): Promise<void> {
+  if (tab.kind === 'doc') {
+    try {
+      const result = await saveDocDraft(tab.path, tab.mtime, force);
+      if (!result) return;
+      tab.mtime = result.mtime; tab.size = result.size; toast(t`Saved ${tab.name}.`); redraw();
+    } catch (error) {
+      if (/changed this file after you opened it/.test((error as Error).message)) {
+        if (await askConfirm(t`${tab.name} changed on disk after you opened it. Save your version over it?`)) return save(tab, true);
+        return;
+      }
+      toast((error as Error).message, true);
+    }
+    return;
+  }
   const cm = editors.get(tab.path)?.cm; if (!cm) return;
   const text = cm.getValue();
   try {
@@ -162,6 +200,7 @@ async function format(tab: Tab) {
 }
 async function reload(tab: Tab) {
   if (dirty(tab) && !await askConfirm(t`Throw away your changes to ${tab.name} and load it from disk?`)) return;
+  dropDoc(tab.path);
   const info = await api<FileInfo>(`/files/open?path=${encodeURIComponent(tab.path)}`);
   Object.assign(tab, info, { saved: inLines(info.text), book: undefined, bookError: undefined }); editors.get(tab.path)?.cm?.setValue(info.text ?? '');
   redraw();
@@ -225,7 +264,7 @@ const Table = ({ rows }: { rows: string[][] }) => <div className="fw-table-wrap"
 function Preview({ tab }: { tab: Tab }) {
   const text = textOf(tab);
   if (tab.kind === 'markdown') return <div className="fw-md md" dangerouslySetInnerHTML={{ __html: markdown(text) }} />;
-  if (tab.kind === 'html') return <><iframe className="fw-frame" src={tab.page ? `${tab.page}${tab.page.includes('?') ? '&' : '?'}v=${tab.mtime}` : raw(tab, `&v=${tab.mtime}`)} title={t`Preview of ${tab.name}`} sandbox="allow-scripts" />{dirty(tab) ? <p className="fw-note">{t('The preview shows the saved file. Save to see your changes.')}</p> : null}</>;
+  if (tab.kind === 'html') return <><iframe className="fw-frame" src={tab.page ? `${tab.page}${tab.page.includes('?') ? '&' : '?'}v=${tab.mtime}` : raw(tab, `&v=${tab.mtime}&p=1`)} title={t`Preview of ${tab.name}`} sandbox="allow-scripts" />{dirty(tab) ? <p className="fw-note">{t('The preview shows the saved file. Save to see your changes.')}</p> : null}</>;
   if (tab.kind === 'csv') return <Table rows={text.split(/\r?\n/).filter(Boolean).slice(0, 1000).map(line => line.split(tab.ext === '.tsv' ? '\t' : /,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(cell => cell.replace(/^"|"$/g, '').replaceAll('""', '"')))} />;
   return null;
 }
@@ -253,7 +292,17 @@ function Viewer({ tab }: { tab: Tab }) {
   if (tab.kind === 'video') return <div className="fw-media"><video src={src} controls preload="metadata" /></div>;
   if (tab.kind === 'audio') return <div className="fw-media"><audio src={src} controls /></div>;
   if (tab.kind === 'pdf') return <iframe className="fw-frame" src={src} title={tab.name} />;
-  if (tab.kind === 'doc') return <iframe className="fw-frame" src={`/api/files/doc?path=${encodeURIComponent(tab.path)}&v=${tab.mtime}`} title={tab.name} sandbox="" />;
+  if (tab.kind === 'doc') {
+    if (tab.view === 'preview') {
+      return (
+        <>
+          <iframe className="fw-frame" src={`/api/files/doc?path=${encodeURIComponent(tab.path)}&v=${tab.mtime}`} title={tab.name} sandbox="" />
+          {dirty(tab) ? <p className="fw-note">{t('The preview shows the saved file. Save to see your changes.')}</p> : null}
+        </>
+      );
+    }
+    return <DocEditor path={tab.path} mtime={tab.mtime} rev={st().rev} onSave={() => void save(tab)} onChange={redraw} />;
+  }
   if (tab.kind === 'sheet') return <Sheet tab={tab} />;
   return <div className="fw-empty"><b>{tab.name}</b><p>{t`${tab.kind === 'binary' ? t('This kind of file has no viewer here.') : t('This file is too big to edit here.')} Open it in its program, or download it.`}</p><div className="row"><button type="button" className="btn primary small" onClick={() => void reveal(tab, 'app')}>{t('Open in its program')}</button><a className="btn small" href={raw(tab, '&download=1')} download>{t('Download')}</a></div></div>;
 }
@@ -288,8 +337,9 @@ function above(): Geo | null {
 }
 function place() {
   const node = box(); if (!node || alone) return;
-  const geo = st().big || small() ? null : loadGeo();
   for (const key of ['left', 'top', 'width', 'height', 'right', 'bottom'] as const) node.style[key] = '';
+  if (st().docked && !st().big) return;
+  const geo = st().big || small() ? null : loadGeo();
   const over = !st().big && small() && !phone() ? above() : null; if (over) setStyle(node, over);
   // A saved place comes back whole on screen, at its own width, so the buttons at its top right stay reachable.
   if (geo) { const at = fit(geo, 280); setStyle(node, { ...at, x: Math.min(Math.max(at.x, 0), innerWidth - at.w) }); }
@@ -310,6 +360,7 @@ export function layout() {
 }
 export function placeWindow(where: Place) {
   dodged = null; if (alone) return;
+  if (st().docked) put({ docked: false });
   if (small()) { put({ big: false }); place(); return; }
   if (where === 'big') { put({ big: true }); place(); return; }
   const { side, W, H } = layout(), pad = 8;
@@ -326,7 +377,7 @@ export function placeWindow(where: Place) {
 const dodgeOn = () => { try { return localStorage.getItem(DODGE) !== 'off'; } catch { return true; } };
 const overlap = (a: DOMRect, b: { left: number; right: number; top: number; bottom: number }) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
 function dodge() {
-  if (alone || !st().shown || dodged || !dodgeOn()) return;
+  if (alone || (st().docked && !st().big) || !st().shown || dodged || !dodgeOn()) return;
   const node = box(); if (!node || node.classList.contains('hidden')) return;
   const rect = node.getBoundingClientRect(), { main, side, composer } = layout(); if (!main) return;
   const chat = { left: main.left, right: side ? side.left : main.right, top: main.top, bottom: main.bottom };
@@ -343,7 +394,7 @@ function dodge() {
 let boxTop = 0;
 // The message box grew or shrank (a long message, a picture, a sent message): a file above it ends where the box begins.
 function follow() {
-  if (alone || !st().shown || st().big || phone()) return;
+  if (alone || (st().docked && !st().big) || !st().shown || st().big || phone()) return;
   const node = box(), room = small() || dodged?.over ? above() : null; if (node && room) { setStyle(node, room); refreshActive(); }
   // Files put in the message make its box taller: a window that stood clear of it stays clear.
   const rect = node?.getBoundingClientRect(), top = layout().composer?.top ?? 0, was = boxTop; boxTop = top;
@@ -356,7 +407,7 @@ function undodge() {
 }
 function startMove(event: PointerEvent) {
   const node = event.currentTarget as HTMLElement, target = event.target as HTMLElement;
-  if (event.button !== 0 || st().big || innerWidth < 640) return;
+  if (event.button !== 0 || st().big || (st().docked && !st().big) || innerWidth < 640) return;
   const edge = target.closest<HTMLElement>('.fw-rs')?.dataset.edge || '';
   const grab = !edge && target.closest('.fw-head,.fl-top') && !target.closest('button,a,input,summary');
   if (!edge && !grab) return;
@@ -416,7 +467,7 @@ async function closeAll() {
 }
 /** Shows the project list; the first time the window opens above the message box, so both can be seen. */
 export function showList() {
-  undodge(); const fresh = !loadGeo() && !st().shown; useList.setState({ cover: true }); if (!narrow) setList({ open: true }); put({ shown: true });
+  undodge(); const fresh = !loadGeo() && !st().shown; useList.setState({ cover: true }); if (!narrow) setList({ open: true }); put({ shown: true, docked: false });
   if (fresh && !small()) requestAnimationFrame(() => placeWindow('top'));
   requestAnimationFrame(() => box()?.querySelector<HTMLElement>('.fl-row[tabindex="0"], .fl-project')?.focus({ preventScroll: true }));
 }
@@ -456,30 +507,53 @@ export function FilesButton() {
 }
 
 export function FileWindow() {
-  const { tabs, active, second, shown, big } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null), [, setAway] = useState(0);
-  const list = useList(), [small, setSmall] = useState(narrow), [tight, setTight] = useState(narrow), onList = small ? list.cover : list.open, any = tabs.length > 0 || (shown && (list.open || list.cover));
-  const { chat, away: far, own, shown: project, projects } = useProject(any && shown), refs = useRefsOf(chat), onPhone = usePhone();
+  const { tabs, active, second, shown, big, docked, dockHost } = useFiles(), tab = tabs[active], node = useRef<HTMLElement>(null);
+  const [wideDock, setWideDock] = useState(() => innerWidth >= 901);
+  useEffect(() => {
+    const check = () => setWideDock(innerWidth >= 901);
+    addEventListener('resize', check);
+    return () => removeEventListener('resize', check);
+  }, []);
+  const list = useList(), [small, setSmall] = useState(narrow), [tight, setTight] = useState(narrow), onPhone = usePhone();
+  const canDock = Boolean(!alone && !detachedHere && !onPhone && wideDock && dockHost);
+  const isDocked = Boolean(docked && shown && tabs.length > 0 && !big && canDock);
+  const listWanted = small ? list.cover : list.open;
+  const onList = !isDocked && listWanted, any = tabs.length > 0 || (shown && (list.open || list.cover));
+  const { chat, away: far, own, shown: project, projects } = useProject(any && shown), refs = useRefsOf(chat);
   const home = tab ? projects?.filter(item => item.here && within(item.path, tab.path) !== null).sort((left, right) => right.path.length - left.path.length)[0] : undefined;
   const tabPath = tab?.path;
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('docked-files', isDocked);
+    if (isDocked) requestAnimationFrame(refreshActive);
+    return () => { document.documentElement.classList.remove('docked-files'); };
+  }, [isDocked]);
   useLayoutEffect(() => {
     // The open file's tab stays in sight, whole, however small the window is.
     const open = node.current?.querySelector<HTMLElement>('.fw-tab.on'), bar = open?.parentElement; if (!open || !bar || !shown) return;
     const left = open.offsetLeft - bar.offsetLeft; if (left < bar.scrollLeft || left + open.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left;
-  }, [tabPath, shown, small, onList]);
+  }, [tabPath, shown, small, onList, isDocked]);
   const inMessage = Boolean(tab && refs.some(ref => ref.path === tab.path)), ownPath = tab && project && home === project && (own || onList) ? within(project.path, tab.path) : null;
   useLayoutEffect(() => {
     const section = node.current; if (!section) return;
-    const look = () => { if (!section.offsetWidth) return; narrow = section.offsetWidth < 560; setSmall(narrow); const { open, width } = useList.getState(); setTight(narrow || (open && section.offsetWidth - width < 600)); };
+    const look = () => {
+      if (!section.offsetWidth) return;
+      narrow = !isDocked && section.offsetWidth < 560;
+      setSmall(narrow);
+      const { open, width } = useList.getState();
+      const dockedTight = isDocked && section.offsetWidth < 540;
+      const floatTight = !isDocked && open && section.offsetWidth - width < 600;
+      setTight(narrow || dockedTight || floatTight);
+    };
     look(); const size = new ResizeObserver(look); size.observe(section); return () => size.disconnect();
-  }, [any, list.open, list.width]);
+  }, [any, list.open, list.width, isDocked]);
   // Follows the message box while the file is open. Opening another chat brings another box, so it is looked up again when the page changes.
   useLayoutEffect(() => {
-    if (!shown || !any) return;
+    if (!shown || !any || isDocked) return;
     let seen: Element | null = null;
     const size = new ResizeObserver(follow), look = () => { const now = document.getElementById('composer'); if (now === seen) return; size.disconnect(); seen = now; if (now) size.observe(now); };
     look(); addEventListener('hashchange', look); document.addEventListener('input', look);
     return () => { size.disconnect(); removeEventListener('hashchange', look); document.removeEventListener('input', look); };
-  }, [shown, any]);
+  }, [shown, any, isDocked]);
   useLayoutEffect(() => {
     const section = node.current; if (!section) return;
     place();
@@ -488,17 +562,33 @@ export function FileWindow() {
     section.addEventListener('pointerdown', undo, true); section.addEventListener('pointerdown', startMove); section.addEventListener('pointerdown', focusPane);
     section.addEventListener('wheel', holdWheel, { passive: false });
     return () => { section.removeEventListener('pointerdown', undo, true); section.removeEventListener('pointerdown', startMove); section.removeEventListener('pointerdown', focusPane); section.removeEventListener('wheel', holdWheel); };
-  }, [any]);
+  }, [any, isDocked]);
   if (!any) return null;
-  const away = dodgeOn(), act = (run: () => unknown) => () => { void Promise.resolve(run()).catch((error: Error) => toast(error.message, true)); };
+  const act = (run: () => unknown) => () => { void Promise.resolve(run()).catch((error: Error) => toast(error.message, true)); };
   const closeMenu = (event: React.MouseEvent) => (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
-  // On the page body, not in the app frame: the frame is zoomed by the text size, and the window is placed in screen pixels.
+  const toggleDock = () => {
+    dodged = null;
+    if (!isDocked && innerWidth < 1560 && usePanes.getState().rail) usePanes.getState().toggle('rail');
+    put({ docked: !isDocked, big: false });
+    requestAnimationFrame(() => { place(); refreshActive(); });
+  };
+  const fwClass = `fw${isDocked ? ' fw-docked' : ''}${big ? ' big' : ''}${onList ? ' listed' : ''}${tight ? ' tight' : ''}${small ? ' narrow' : ''}${shown && any ? '' : ' hidden'}`;
+  const toggleListBtn = isDocked || (onList && !small) ? null : (
+    <button type="button" className="fl-toggle" aria-pressed={onList}
+      title={onList ? t('Hide the list') : t('Show the files of the project')}
+      onClick={() => { if (small) useList.setState({ cover: !list.cover }); else setList({ open: true }); }}>
+      <PanelIcon /><span>{small ? t('Files') : t('Project files')}</span>
+    </button>
+  );
+  // Docked files mount inside #stage-files between Chat and Side panel; floating files mount on document.body.
   return createPortal(
     <>
-      <section ref={node} data-feature="files-window" className={`fw${big ? ' big' : ''}${onList ? ' listed' : ''}${tight ? ' tight' : ''}${small ? ' narrow' : ''}${shown && any ? '' : ' hidden'}`} style={{ '--list-w': `${list.width}px` } as React.CSSProperties} aria-label={t('Files')} onDoubleClick={event => { if ((event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
+      <section ref={node} data-feature="files-window" className={fwClass}
+        style={{ '--list-w': `${list.width}px` } as React.CSSProperties} aria-label={t('Files')}
+        onDoubleClick={event => { if (!isDocked && (event.target as HTMLElement).closest('.fw-head') && !(event.target as HTMLElement).closest('button')) toggleBig(); }}>
         {onList && shown ? <ProjectList narrow={small} alone={alone} /> : null}
         <div className="fw-head">
-          {onList && !small ? null : <button type="button" className="fl-toggle" aria-pressed={onList} title={onList ? t('Hide the list') : t('Show the files of the project')} onClick={() => { if (small) useList.setState({ cover: !list.cover }); else setList({ open: true }); }}><PanelIcon /><span>{small ? t('Files') : t('Project files')}</span></button>}
+          {toggleListBtn}
           <div className="fw-tabs" role="tablist">
             {tabs.map((item, index) => (
               <div key={item.path} className={`fw-tab ${index === active ? 'on' : ''} ${index === second ? 'twin' : ''}`} role="tab" aria-selected={index === active}>
@@ -510,11 +600,6 @@ export function FileWindow() {
             ))}
           </div>
           <div className="fw-wins">
-            <button type="button" className={`fw-ic fw-away${away ? ' on' : ''}`} aria-pressed={away} title={t('Move out of the way while I type in the chat (on or off)')} aria-label={t('Move out of the way while I type')}
-              onClick={() => { try { localStorage.setItem(DODGE, away ? 'off' : 'on'); } catch { /* private window */ } setAway(value => value + 1); toast(!away ? t('The window moves out of the way while you type.') : t('The window stays where it is while you type.')); }}>
-              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </button>
-            <button type="button" className="fw-ic" data-fw="popout" title={t('Open in its own window')} aria-label={t('Open in its own window')} onClick={act(popout)}>&#10697;</button>
             <button type="button" className="fw-ic" data-fw="big" title={t('Bigger or smaller (window)')} aria-label={t('Bigger or smaller')} onClick={toggleBig}>{big ? '⧉' : '▢'}</button>
             <button type="button" className="fw-ic" data-fw="hide" title={t('Hide (your tabs stay)')} aria-label={t('Hide the file window')} onClick={() => { put({ shown: false }); remember(); }}>&#8211;</button>
             <button type="button" className="fw-ic" title={t('Close all files')} aria-label={t('Close all files')} onClick={act(closeAll)}>&#215;</button>
@@ -528,10 +613,19 @@ export function FileWindow() {
             {PREVIEW.has(tab.kind) && tab.editable ? <div className="pseg fw-views">
               {(['code', 'preview', ...(tab.kind !== 'csv' ? ['split'] : [])] as Mode[]).map(view => <button key={view} type="button" className={`tab ${tab.view === view ? 'on' : ''}`} onClick={() => { tab.view = view; redraw(); }}>{view === 'code' ? t('Code') : view === 'preview' ? t('Preview') : t('Both')}</button>)}
             </div> : null}
+            {tab.kind === 'doc' ? <div className="pseg fw-views">
+              {(['code', 'preview'] as Mode[]).map(view => (
+                <button key={view} type="button" className={`tab ${tab.view === view ? 'on' : ''}`} onClick={() => { tab.view = view; redraw(); }}>
+                  {view === 'code' ? t('Edit') : t('Preview')}
+                </button>
+              ))}
+            </div> : null}
             {tabs.length > 1 ? <button type="button" className="btn small quiet" title={second >= 0 ? t('Back to one file') : t('Two files side by side (or drag a tab to the right)')} onClick={() => { if (second >= 0) { put({ second: -1, focusRight: false }); remember(); } else split(); }}>{second >= 0 ? t('One pane') : t('Split')}</button> : null}
             {tab.editable && tab.formattable && !(tight && onList) ? <button type="button" className="btn small" title={t('Format with Prettier (Shift+Alt+F)')} onClick={act(() => format(tab))}>{t('Format')}</button> : null}
-            {tab.editable ? <button type="button" className={`btn small ${dirty(tab) ? 'primary' : ''}`} title={t('Save (Ctrl+S)')} onClick={act(() => save(tab))}>{dirty(tab) ? t('Save') : t('Saved')}</button> : null}
+            {tab.editable || tab.kind === 'doc' ? <button type="button" className={`btn small ${dirty(tab) ? 'primary' : ''}`} title={t('Save (Ctrl+S)')} onClick={act(() => save(tab))}>{dirty(tab) ? t('Save') : t('Saved')}</button> : null}
             <details className="fw-more"><summary className="btn small" aria-label={t('More')}>&#8943;</summary><div className="fw-menu">
+              {canDock && !isDocked ? <button type="button" onClick={event => { closeMenu(event); toggleDock(); }}>{t('Dock beside chat')}</button> : null}
+              {!alone ? <button type="button" onClick={event => { closeMenu(event); act(popout)(); }}>{t('Open in its own window')}</button> : null}
               {tight && onList ? <button type="button" onClick={event => { closeMenu(event); act(async () => { await navigator.clipboard.writeText(tab.path); toast(t('Path copied.')); })(); }}>{t('Copy the path')}</button> : null}
               {tight && onList && tab.editable && tab.formattable ? <button type="button" title={t('Format with Prettier (Shift+Alt+F)')} onClick={event => { closeMenu(event); act(() => format(tab))(); }}>{t('Format')}</button> : null}
               <button type="button" onClick={event => { closeMenu(event); act(() => reload(tab))(); }}>{t('Load again from disk')}</button>
@@ -543,10 +637,10 @@ export function FileWindow() {
           <Body />
         </> : <Body />}
         {onPhone && refs.length && !alone ? <div className="fl-back" role="status"><span>{t`${refs.length} in your message`}</span><button type="button" className="btn primary" onClick={() => { put({ shown: false }); remember(); }}>{t('Back to chat')}</button></div> : null}
-        {['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(edge => <div key={edge} className={`fw-rs fw-rs-${edge}`} data-edge={edge} aria-hidden="true" />)}
+        {isDocked ? null : ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(edge => <div key={edge} className={`fw-rs fw-rs-${edge}`} data-edge={edge} aria-hidden="true" />)}
       </section>
     </>,
-    document.body,
+    isDocked && dockHost ? dockHost : document.body,
   );
 }
 

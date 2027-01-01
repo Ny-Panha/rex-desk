@@ -257,12 +257,12 @@ test('the card in the side list names the agent that really waited; its X closes
     seen = await open(where, DEVICES[0].device, chromium, '#/chat'); const { page } = seen, card = page.locator('.ofr-card');
     await card.waitFor({ timeout: 30000 });
     assert.equal((await card.innerText()).replace(/\s+/g, ' ').trim(), 'Rex Agent waited 3 hours for your OK. Next time, say yes from your phone. First month $1. Show me how');
-    const place = await card.boundingBox(), tools = await page.locator('.rail-tools').boundingBox(), list = await page.locator('.rail-scroll').boundingBox();
-    assert.ok(place.y >= list.y + list.height && place.y + place.height <= tools.y + 1, 'in its own place between the list and the buttons, over nothing');
+    const place = await card.boundingBox(), foot = await page.locator('.rail-foot').boundingBox(), list = await page.locator('.rail-scroll').boundingBox();
+    assert.ok(place.y >= list.y + list.height && place.y + place.height <= foot.y + 1, 'in its own place between the list and the footer, over nothing');
     await card.getByRole('button', { name: 'Close' }).click(); await card.waitFor({ state: 'detached' });
     for (let i = 0; i < 40 && !where.service.offer.closed; i++) await page.waitForTimeout(50);
     assert.equal(where.service.count('POST /v1/billing/offer/close'), 1);
-    await page.reload(); await page.locator('.rail-tools').waitFor(); await page.waitForTimeout(1500);
+    await page.reload(); await page.locator('.win-nav .rail-tools').waitFor(); await page.waitForTimeout(1500);
     assert.equal(await card.count(), 0);
   } finally { await seen?.close(); await where.close(); }
 });

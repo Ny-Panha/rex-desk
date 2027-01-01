@@ -35,8 +35,8 @@ From a screenshot to the feature and its code, without searching.
 - **Shots:** ![desktop](feature-map/chat-head-desktop.png) ![phone](feature-map/chat-head-phone.png)
 
 ### Message box (`composer`)
-- **Words on screen:** "Message, / for commands, hold Space to talk", "Attach a file or image", "Attach a folder", "Agent settings", "Context in this chat", "Start fresh".
-- **UI:** `ui/src/components/chat/composer.tsx`, `ui/src/components/chat/settings-chip.tsx`, `ui/src/components/chat/context-ring.tsx`, `ui/src/components/chat/options.tsx`, `ui/src/components/chat/float-pop.tsx`.
+- **Words on screen:** "Message, / for commands, hold Space to talk", "Add Context", "Files", "Folder", "Project files", "Mentions", "Actions", "Agent settings", "Context in this chat", "Start fresh".
+- **UI:** `ui/src/components/chat/composer.tsx`, `ui/src/components/chat/plus-menu.tsx`, `ui/src/components/chat/settings-chip.tsx`, `ui/src/components/chat/context-ring.tsx`, `ui/src/components/chat/options.tsx`, `ui/src/components/chat/float-pop.tsx`.
 - **Tests:** `test/composer.test.js`, `test/composer-settings-chip.test.js`, `test/composer-ai-per-chat.test.js`, `test/composer-drafts.test.js`, `test/chat-attachments.test.js`.
 - **Shots:** ![desktop](feature-map/composer-desktop.png) ![phone](feature-map/composer-phone.png)
 
@@ -125,11 +125,16 @@ From a screenshot to the feature and its code, without searching.
 ## Lists and shell
 
 ### Sidebar (`rail`)
-- **Words on screen:** the places "Needs you", "Tasks", "Knowledge", "Search"; the tabs "Agents" and "Meetings"; "Show agents" (the filter: "Working", "Needs you", "Asleep", "Stopped", "No agents match."); "New" with "New agent" and "New group"; the front of a desk ("2 working", "1 needs you", "1 stopped", "Asleep", "Offline", "Empty"); "Clones at work", "Stop all clones" and "Undo" (only while a clone works); "2 more below"; "is writing", "Ended", "New meeting"; the tools "AIs", "Playbook", "Memory", "Devices", "Market", "Labs".
-- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/desks.tsx` (the teams at their desks), `ui/src/classic/meetings.tsx`, `ui/src/classic/rail-bar.tsx` (places, tabs, +, tools), `ui/src/classic/rows.tsx`, `ui/src/lib/desks.ts`, `ui/src/lib/calm.ts` (Calm: plain lists), `public/sidebar.css`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
+- **Words on screen:** the tabs "Agents" and "Meetings"; "Show agents" (the filter: "Working", "Needs you", "Asleep", "Stopped", "No agents match."); "New" with "New agent" and "New group"; the front of a desk ("2 working", "1 needs you", "1 stopped", "Asleep", "Offline", "Empty"); "Clones at work", "Stop all clones" and "Undo" (only while a clone works); "2 more below"; "is writing", "Ended", "New meeting".
+- **UI:** `ui/src/routes/__root.tsx` (`aside.rail`), `ui/src/classic/rail.tsx`, `ui/src/classic/desks.tsx` (the teams at their desks), `ui/src/classic/mini-rail.tsx` (the collapsed 68 px icon rail), `ui/src/classic/meetings.tsx`, `ui/src/classic/rail-bar.tsx` (places, tabs, +, tools), `ui/src/classic/rows.tsx`, `ui/src/lib/desks.ts`, `ui/src/lib/calm.ts` (Calm: plain lists), `public/sidebar.css`, `ui/src/classic/av.tsx` (avatars), `ui/src/classic/profile.tsx` (account row at the bottom).
 - **Server:** `/api/sidebar`, `/api/sidebar/groups`.
 - **Tests:** `test/sidebar-desks.test.js`, `test/desks.test.js`, `test/clone-rows.test.js`, `test/sidebar-cleanup.test.js`, `test/agent-groups.test.js`, `test/keyboard-chats.test.js`.
 - **Shots:** ![desktop](feature-map/rail-desktop.png)
+
+### Header navigation (`header-nav`)
+- **Words on screen:** the places "Needs you", "Tasks", "Knowledge", "Search" and the tools "AIs", "Playbook", "Memory", "Devices", "Market", "Labs" centered in the desktop top header bar.
+- **UI:** `ui/src/classic/header-nav.tsx`, `ui/src/classic/rail-bar.tsx` (`Places`, `Dock`), `ui/src/routes/__root.tsx` (`WinBar`, `WebBar`), `public/sidebar.css`, `public/glass.css`.
+- **Tests:** `test/sidebar-buttons.test.js`, `test/sidebar-desks.test.js`, `test/status-words.test.js`.
 
 ### Chat list (`chat-list`)
 - **Words on screen:** "Search chats", "No chat matches.", "New agent or group chat", "Someone is typing…", "Other chats", "Working", "Needs you", "Stopped", "In its own window".
@@ -399,13 +404,13 @@ From a screenshot to the feature and its code, without searching.
 
 ### Files window (`files-window`)
 - **Words on screen:** "Open another file first, then split.", "Formatted with Prettier. Save to keep it.", "This sheet is empty.", "Open in its program", "Read only. Open it in its program to change it."
-- **UI:** `ui/src/components/files/window.tsx`, `ui/src/components/files/shared.tsx`, `ui/src/components/files/codemirror.ts`.
-- **Server:** `src/files.js`, `src/file-edit.js`, `/api/files/raw`, `/api/files/doc`.
+- **UI:** `ui/src/components/files/window.tsx`, `ui/src/components/files/doc-editor.tsx`, `ui/src/components/files/doc-editor.css`, `ui/src/components/files/shared.tsx`, `ui/src/components/files/codemirror.ts`.
+- **Server:** `src/files.js`, `src/docx-edit.js`, `src/file-edit.js`, `/api/files/raw`, `/api/files/doc`, `/api/files/doc-blocks`, `/api/files/doc-save`.
 - **Tests:** `test/files.test.js`, `test/file-edit.test.js`, `test/file-window-place.test.js`.
 
 ### Project files (`project-files`)
-- **Words on screen:** "Project files", "Attach from the project", "Add to message", "In your message", "Drop it here to add it to your message", "No file is open", "This folder is empty", "Back to chat".
-- **UI:** `ui/src/components/files/list.tsx` (root: `ProjectList`), `ui/src/components/files/list.css`, `ui/src/components/files/window.tsx`, `ui/src/lib/refs.ts`, `ui/src/components/chat/composer.tsx` (references inside the message box), `ui/src/components/chat/head.tsx` (in "...").
+- **Words on screen:** "Project files", "All files", "Browse project files here", "Filter files…", "Attach from the project", "Add to message", "In your message", "Drop it here to add it to your message", "No file is open", "This folder is empty", "Back to chat".
+- **UI:** `ui/src/components/files/list.tsx` (root: `ProjectList`, also mounted inline under `All files` in `ui/src/classic/side.tsx`), `ui/src/components/files/list.css`, `ui/src/components/files/window.tsx` (floating or docked in `#stage-files` beside the chat), `ui/src/lib/refs.ts`, `ui/src/components/chat/composer.tsx` (references inside the message box), `ui/src/components/chat/head.tsx` (in "...").
 - **Server:** `src/project-files.js`, `/api/files/projects`, `/api/files/folder`, `/api/files/there`.
 - **Tests:** `test/project-files.test.js`, `test/project-files-browser.test.js`.
 

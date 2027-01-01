@@ -672,9 +672,28 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .aps-tools .tl-h{margin:10px 0 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .tl-list li.tl-failed b{color:var(--bad)}.tl-list li.tl-failed small{color:var(--bad);white-space:normal}
 .tl-more{margin-top:8px}.tl-more>summary{cursor:pointer;font-size:12.5px;color:var(--accent);padding:4px 0}.tl-more .tl-list{margin-top:4px}
-.menu{max-height:min(420px,60vh);overflow:auto}
+.menu{max-height:min(420px,60vh);overflow:auto;z-index:12}
 /* The same list over an open file (composer.tsx): the browser's own popover look (padding, centering, colours) is taken off again. */
 .menu[popover]{position:fixed;top:auto;right:auto;margin:0 0 8px;padding:0;color:inherit}
+/* Composer "+" menu (Add Context): clean icon rows and collapsible Actions submenu on a closed ground. */
+.menu.plus-menu{min-width:204px;max-width:min(290px,calc(100vw - 24px));padding:6px;border-radius:14px;background:var(--solid);animation:plus-pop .14s cubic-bezier(.22,1,.36,1) both;transform-origin:bottom left}
+.menu.plus-menu[popover]{padding:6px}
+@keyframes plus-pop{from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:none}}
+.plus-title{padding:4px 10px 6px;font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.01em;user-select:none}
+.plus-list,.plus-sub{display:flex;flex-direction:column;gap:2px}
+.plus-sub{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+.menu.plus-menu .plus-item{display:flex;flex-direction:row;align-items:center;gap:10px;width:100%;min-height:34px;padding:4px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font-size:13.5px;line-height:1.3;font-weight:450;text-align:left;white-space:nowrap}
+.menu.plus-menu .plus-item:hover,.menu.plus-menu .plus-item.on,.menu.plus-menu .plus-item.open{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.menu.plus-menu .plus-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.menu.plus-menu .plus-sub .plus-item{min-height:32px;font-size:13px;padding-left:12px;color:color-mix(in srgb,var(--ink) 92%,var(--muted))}
+.plus-ic{display:grid;place-items:center;width:16px;height:16px;flex:none;color:var(--muted)}
+.plus-item:hover .plus-ic,.plus-item.on .plus-ic,.plus-item.open .plus-ic{color:var(--ink)}
+.plus-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.plus-chev{display:grid;place-items:center;width:14px;height:14px;flex:none;color:var(--muted);transition:transform .14s ease}
+.plus-item.open .plus-chev{transform:rotate(90deg)}
+html[lang=km] .menu.plus-menu .plus-item{line-height:1.45}
+html[data-calm=on] .menu.plus-menu,html[data-calm=on] .plus-chev{animation:none;transition:none}
+@media (prefers-reduced-motion:reduce){.menu.plus-menu,.plus-chev{animation:none;transition:none}}
 
 /* ---- a sign-in an agent needs ---- */
 .scard{gap:10px}.scmd code{display:block;padding:10px 12px;border-radius:9px;background:#0d0f12;color:#7ee787;font:13px var(--mono);overflow-x:auto;white-space:nowrap}
@@ -795,6 +814,10 @@ body.ptt::after{content:"Listening… let go of Space to stop";position:fixed;le
 .page-view.pv .pv-bar{background:color-mix(in srgb,var(--ink) 4%,var(--solid,var(--bg)))}
 html.has-win-bar .page-view.pv{top:40px}
 html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
+@media (min-width:761px){
+  html.has-web-bar .page-view.pv{top:calc(40px + var(--note-h,0px))}
+  html.has-web-bar .page-view.pv .pv-bar{padding-top:10px}
+}
 .study-body{position:relative;flex:1;min-height:0;display:flex}
 .study-frame{flex:1;width:100%;border:0;opacity:0}.study-frame.on{opacity:1}
 /* Learn in a window of its own (components/study.tsx): its bar moves the window; the Mac's window buttons sit at its left. */
@@ -938,7 +961,9 @@ html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
 
 /* The file window: tabs of open files, an editor or a viewer; shrinks to a Files button */
 .fw{position:fixed;z-index:55;right:16px;bottom:16px;width:min(980px,calc(100vw - 32px));height:min(720px,calc(100vh - 32px));display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 24px 64px rgba(0,0,0,.32);overflow:hidden}
-.fw.big{inset:12px;width:auto;height:auto}.fw.hidden{display:none}
+.stage-files{display:none}
+.fw.fw-docked{position:relative;z-index:auto;inset:auto;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}
+.fw.big{inset:0;width:auto;height:auto;border:0;border-radius:0;box-shadow:none;background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none}.fw.big .fw-editor .CodeMirror{background:var(--solid)}.fw.hidden{display:none}
 .fw-head{display:flex;align-items:stretch;border-bottom:1px solid var(--line);background:var(--bg);min-height:38px}
 .fw-tabs{display:flex;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}
 .fw-tab{display:flex;align-items:center;border-right:1px solid var(--line);flex-shrink:0;max-width:240px}.fw-tab.on{background:var(--panel);box-shadow:inset 0 -2px 0 var(--accent)}
@@ -962,7 +987,7 @@ html.has-win-bar .page-view.pv .pv-bar{padding-top:10px}
 /* layout: a Markdown file in the file window is prose, so it keeps a readable line length. */
 .fw-md{max-width:860px;margin:0 auto;padding:20px 28px 40px;font-size:14.5px;line-height:1.65}
 .fw-frame{width:100%;height:100%;border:0;background:#fff;display:block;color-scheme:light}
-.fw-media{display:grid;place-items:center;height:100%;padding:16px;background:repeating-conic-gradient(var(--raised) 0 25%,transparent 0 50%) 0 0/20px 20px}.fw-media img,.fw-media video{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px}
+.fw-media{display:grid;place-items:center;height:100%;padding:16px;background:repeating-conic-gradient(var(--raised) 0 25%,transparent 0 50%) 0 0/20px 20px}.fw-media img,.fw-media video{max-width:100%;max-height:100%;min-width:0;min-height:0;object-fit:contain;border-radius:6px}
 .fw-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100%;padding:24px;text-align:center;color:var(--muted)}.fw-empty b{color:var(--ink)}
 .fw-note{margin:8px 12px;font-size:12px;color:var(--muted)}
 .fw-sheet{display:flex;flex-direction:column;min-height:100%}.fw-sheets{display:flex;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);overflow-x:auto}.fw-sheets .tab{padding:3px 12px;font-size:12px}
@@ -1397,12 +1422,11 @@ html[data-theme=dark] #update-card{box-shadow:0 20px 60px rgb(0 0 0 / .55)}
 /* "Reconnecting…" (the computer is not answering; the last desk stays on screen) and the hidden files never lie over the chat.
    One place per window: the window bar, right after the name; with no bar, under the agent's name (--away); else a row at the top that pushes the page down (--note-h). */
 .win-notes{display:flex;align-items:center;gap:8px;min-width:0}
-.win-bar .win-notes{--name:68px;--lead:58px;flex:0 1 auto;margin-left:8px;container:notes/inline-size}
-.win-bar .win-notes:has(.fw-pill,.offline){width:calc(50vw - min(190px,max(0px,50vw - 280px)) - var(--lead) - var(--name))}
-.win-bar.macos .win-notes{--lead:126px}
-/* The middle of the bar belongs to the Needs you pill, so a narrow window gives the name's room to these two. */
-@media (max-width:1100px){.win-bar.windows:has(.fw-pill,.offline) .win-brand .win-name{display:none}.win-bar.windows .win-notes{--name:0px}}
-@media (max-width:1240px){.win-bar.macos:has(.fw-pill,.offline) .win-brand .win-name{display:none}.win-bar.macos .win-notes{--name:0px}}
+.win-bar .win-notes{flex:0 1 auto;min-width:0;max-width:100%;margin-left:8px;container:notes/inline-size}
+.win-bar .win-notes:has(.fw-pill,.offline){flex:1 1 auto}
+/* Give the left brand's room to Files/Reconnecting when space is tight beside centered nav. */
+@media (max-width:1280px){.win-bar.windows:has(.fw-pill,.offline) .win-brand .win-name{display:none}}
+@media (max-width:1360px){.win-bar.macos:has(.fw-pill,.offline) .win-brand .win-name{display:none}}
 /* Still too little room: Files goes down to its number, then Reconnecting to its dot. Never a word cut in half; the sizes fit the longest language. */
 @container notes (max-width:231px){.win-notes:has(.offline) .fw-pill-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @container notes (max-width:99px){.fw-pill-w{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
@@ -1424,6 +1448,7 @@ html.embed .note-bar .fw-pill{display:none}
 body>.offline{position:fixed;top:calc(6px + var(--sat));left:8px;z-index:93;background:color-mix(in srgb,var(--warn) 16%,var(--solid,var(--bg)))}
 body.fw-alone:has(>.offline) .fw{top:calc(38px + var(--sat))!important}
 .note-bar{position:fixed;inset:0 0 auto 0;z-index:93;height:calc(var(--note-h,0px) + var(--note-sat,0px));padding:var(--note-sat,0px) 10px 0;display:flex;align-items:center;overflow:hidden;pointer-events:none}
+@media (min-width:761px){html.has-web-bar .note-bar{top:40px}html.has-web-bar .island-dock{top:40px}}
 .note-bar :is(.fw-pill,.offline){pointer-events:auto}
 .note-bar .win-notes{max-width:calc(50% - 130px)}
 .note-bar :is(.fw-pill,.offline){background-color:color-mix(in srgb,var(--tone,var(--warn)) 16%,var(--solid,var(--bg)))}.note-bar .fw-pill{--tone:var(--accent)}
@@ -1434,9 +1459,9 @@ html:not(.has-win-bar):has(.note-slot .offline):is(:not(:has(.chat-shell:not(.sh
 @media (min-width:761px){html:not(.has-win-bar):not(.embed):has(.note-bar .fw-pill){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat);--away:none;--status:inline-flex}}
 /* An enlarged file lies over the agent's name: the line takes the row, and the file starts under it so its buttons stay in reach. */
 html:not(.has-win-bar):has(.note-slot .offline):has(section.fw.big:not(.hidden)){--note-h:calc(34px + var(--note-gap,0px));--note-sat:var(--sat);--away:none;--status:inline-flex}
-html:not(.has-win-bar) .fw.big{top:calc(12px + var(--note-h,0px) + var(--note-sat,0px))}
+html:not(.has-win-bar) .fw.big{top:calc(var(--note-h,0px) + var(--note-sat,0px))}
 /* On a small screen the file's own head already clears the notch. */
-@media (max-width:640px){html:not(.has-win-bar) .fw.big{top:calc(12px + var(--note-h,0px))}}
+@media (max-width:640px){html:not(.has-win-bar) .fw.big{top:var(--note-h,0px)}}
 @media (max-width:760px){
   html[data-size]:not(.detached){--zoomed:1}
   .note-bar{align-items:flex-end}.note-bar .fw-pill{display:none}
@@ -2205,7 +2230,12 @@ html[data-theme=dark] .pf-menu{background:linear-gradient(var(--panel),var(--pan
 .su-extras .su-mark{width:14px;height:14px;margin:0}.su-extras .btn{flex:none}
 @media (max-width:760px){.su{margin:6px 10px 0}.su-next,.su progress{display:none}.su-row>.btn,.su-extras .btn{min-height:32px}}
 /* Dialogs open below the desktop window bar (search, status), never under it. */
-@media (min-width:761px){html.has-win-bar .dialog-back{padding-top:40px;box-sizing:border-box}html.has-win-bar .dialog-back.settings{padding-top:46px}html.has-win-bar .settings-pop{height:min(760px,calc(100dvh - 70px))}:where(html.has-win-bar .dialog-back>.dialog){max-height:calc(100dvh - 56px);overflow-y:auto}}
+@media (min-width:761px){
+  :is(html.has-win-bar,html.has-web-bar) .dialog-back{padding-top:40px;box-sizing:border-box}
+  :is(html.has-win-bar,html.has-web-bar) .dialog-back.settings{padding-top:46px}
+  :is(html.has-win-bar,html.has-web-bar) .settings-pop{height:min(760px,calc(100dvh - 70px))}
+  :where(:is(html.has-win-bar,html.has-web-bar) .dialog-back>.dialog){max-height:calc(100dvh - 56px);overflow-y:auto}
+}
 
 /* Settings, calm: neutral grey, the accent only for the main button, toggles and focus. No colored icons, tags, tints or gradients. */
 .settings-pop .st-ic,.settings-pop .st-ic[class]{background:var(--raised);color:var(--muted);border:1px solid var(--line)}
